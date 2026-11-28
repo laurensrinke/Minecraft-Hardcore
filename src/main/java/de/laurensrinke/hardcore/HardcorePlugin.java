@@ -38,6 +38,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(worldEnd, this);
         graves = new Graves(this);
         getServer().getPluginManager().registerEvents(graves, this);
+        getServer().getPluginManager().registerEvents(new Revivals(this), this);
     }
 
     YamlConfiguration data() {
@@ -46,6 +47,12 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
 
     boolean isDead(UUID id) {
         return dead.contains(id);
+    }
+
+    /** The Tote becomes a Lebender again (may log in). Saves data.yml. */
+    void revive(UUID id) {
+        dead.remove(id);
+        saveData();
     }
 
     public WorldEnd worldEnd() {
