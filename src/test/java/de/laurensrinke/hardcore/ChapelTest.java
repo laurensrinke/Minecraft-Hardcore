@@ -1,0 +1,174 @@
+package de.laurensrinke.hardcore;
+
+import org.bukkit.ExplosionResult;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.block.Biome;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.entity.EntityType;
+import org.bukkit.event.Cancellable;
+import org.bukkit.event.Event;
+import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockbukkit.mockbukkit.MockBukkit;
+import org.mockbukkit.mockbukkit.ServerMock;
+import org.mockbukkit.mockbukkit.entity.PlayerMock;
+import org.mockbukkit.mockbukkit.world.WorldMock;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ChapelTest {
+    /** Flat grass at y=64; forest only from x=600 east, plains elsewhere. */
+    static class HalfForest extends WorldMock {
+        HalfForest() { super(Material.GRASS_BLOCK, Biome.PLAINS, -64, 320, 64); }
+
+        @Override
+        public Biome getBiome(int x, int y, int z) { return x >= 600 ? Biome.FOREST : Biome.PLAINS; }
+
+        @Override
+        public Biome getBiome(Location l) { return getBiome(l.getBlockX(), l.getBlockY(), l.getBlockZ()); }
+    }
+
+    private ServerMock server;
+    private WorldMock world;
+    private HardcorePlugin plugin;
+
+    @BeforeEach
+    void setUp() {
+        server = MockBukkit.mock();
+        world = new HalfForest();
+        server.addWorld(world);
+        plugin = MockBukkit.load(HardcorePlugin.class);
+    }
+
+    @AfterEach
+    void tearDown() {
+        MockBukkit.unmock();
+    }
+
+    private Block at(int x, int y, int z) { return plugin.chapel().origin().getBlock().getRelative(x, y, z); }
+
+    @Test
+    void chapelStandsOnTheSurfaceOfAForestWithinRadiusOfSpawn() {
+        Location origin = plugin.chapel().origin();
+        Location spawn = world.getSpawnLocation();
+
+        assertTrue(Math.hypot(origin.getX() - spawn.getX(), origin.getZ() - spawn.getZ()) <= 1000, origin.toString());
+        assertTrue(origin.getX() >= 600, "in the forest: " + origin);
+        assertEquals(64, origin.getBlockY(), "on the surface");
+        assertEquals(Material.CHISELED_DEEPSLATE, at(0, 2, 3).getType(), "altar");
+        assertEquals(Material.BELL, at(0, 18, 22).getType(), "belfry");
+        assertEquals(Material.SOUL_LANTERN, at(0, 28, 22).getType(), "spire");
+    }
+
+    @Test
+    void altarWallHasFreeSlotsForSeveralItemFrames() {
+        var chapel = plugin.chapel();
+        assertTrue(chapel.frameSlots().size() >= 10);
+        for (Location slot : chapel.frameSlots()) {
+            assertEquals(Material.AIR, slot.getBlock().getType());
+            assertTrue(slot.getBlock().getRelative(chapel.frameFacing().getOppositeFace()).getType().isSolid(), "wall behind " + slot);
+        }
+    }
+
+    @Test
+    void cemeteryHasFreePlotsInRowsInFrontOfTheChapel() {
+        var chapel = plugin.chapel();
+        var plots = chapel.plots();
+        assertTrue(plots.size() >= 12);
+        assertTrue(plots.stream().map(Location::getBlockZ).distinct().count() >= 3, "several rows");
+        for (Location plot : plots) {
+            assertTrue(plot.getBlockZ() > chapel.origin().getBlockZ() + 24, "south of the chapel: " + plot);
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = 0; dy <= 3; dy++)
+                    assertEquals(Material.AIR, plot.getBlock().getRelative(dx, dy, 0).getType(), "room for a cross at " + plot);
+            assertTrue(plot.getBlock().getRelative(BlockFace.DOWN).getType().isSolid());
+            assertEquals(Material.AIR, plot.getBlock().getRelative(chapel.crossFacing()).getType(), "room for the sign");
+        }
+        assertEquals(chapel.rowStep().getBlockZ(), plots.get(4).getBlockZ() - plots.get(0).getBlockZ());
+    }
+
+    @Test
+    void chapelIsBuiltOnlyOncePerWorldEvenAcrossRestarts() {
+        Location origin = plugin.chapel().origin();
+        at(0, 2, 3).setType(Material.AIR);
+
+        server.getPluginManager().disablePlugin(plugin);
+        server.getPluginManager().enablePlugin(plugin);
+
+        assertEquals(origin, plugin.chapel().origin());
+        assertEquals(Material.AIR, at(0, 2, 3).getType(), "not rebuilt");
+        assertEquals(12, plugin.chapel().plots().size());
+    }
+
+    @Test
+    void playersCannotBreakOrPlaceBlocksInChapelOrCemetery() {
+        PlayerMock player = server.addPlayer();
+        Block wall = at(5, 3, 10), plotGround = plugin.chapel().plots().getFirst().getBlock().getRelative(BlockFace.DOWN);
+        Material wallType = wall.getType(), groundType = plotGround.getType();
+
+        player.simulateBlockBreak(wall);
+        player.simulateBlockBreak(plotGround);
+        player.simulateBlockPlace(Material.DIRT, plugin.chapel().plots().getFirst());
+
+        assertEquals(wallType, wall.getType());
+        assertEquals(groundType, plotGround.getType());
+        assertEquals(Material.AIR, plugin.chapel().plots().getFirst().getBlock().getType());
+    }
+
+    @Test
+    void playersCanStillBreakBlocksOutsideTheChapel() {
+        PlayerMock player = server.addPlayer();
+        Block outside = at(ChapelDesign.MAX.x() + 3, 0, 0);
+
+        player.simulateBlockBreak(outside);
+
+        assertEquals(Material.AIR, outside.getType());
+    }
+
+    @Test
+    void explosionsLeaveChapelBlocksAlone() {
+        Block wall = at(5, 3, 10), outside = at(ChapelDesign.MAX.x() + 3, 0, 0);
+        var blocks = new ArrayList<>(List.of(wall, outside));
+
+        call(new EntityExplodeEvent(world.spawnEntity(wall.getLocation(), EntityType.CREEPER), wall.getLocation(), blocks, 1, ExplosionResult.DESTROY));
+
+        assertEquals(List.of(outside), blocks);
+    }
+
+    @Test
+    void endermenPistonsFireAndLiquidsCannotChangeTheChapel() {
+        Block pew = at(2, 1, 7), wall = at(5, 3, 10), outside = at(ChapelDesign.MAX.x() + 3, 1, 0);
+        var enderman = world.spawnEntity(pew.getLocation(), EntityType.ENDERMAN);
+
+        assertCancelled(new EntityChangeBlockEvent(enderman, pew, Material.AIR.createBlockData()));
+        assertCancelled(new BlockPistonExtendEvent(wall.getRelative(BlockFace.EAST, 2), List.of(wall.getRelative(BlockFace.EAST)), BlockFace.WEST));
+        assertCancelled(new BlockPistonRetractEvent(wall.getRelative(BlockFace.EAST, 2), List.of(wall), BlockFace.EAST));
+        assertCancelled(new BlockBurnEvent(pew, null));
+        assertCancelled(new BlockIgniteEvent(pew.getRelative(BlockFace.UP), BlockIgniteEvent.IgniteCause.SPREAD, (Block) null));
+        assertCancelled(new BlockFromToEvent(outside.getRelative(BlockFace.WEST, 2), outside.getRelative(BlockFace.WEST, 3)));
+
+        var outsideEvent = new BlockBurnEvent(outside, null);
+        call(outsideEvent);
+        assertFalse(outsideEvent.isCancelled(), "outside is not protected");
+    }
+
+    private void assertCancelled(Event event) {
+        call(event);
+        assertTrue(((Cancellable) event).isCancelled(), event.getEventName());
+    }
+
+    private void call(Event event) { server.getPluginManager().callEvent(event); }
+}
