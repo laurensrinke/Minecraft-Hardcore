@@ -37,7 +37,9 @@ class RevivalTest {
     void setUp() {
         server = MockBukkit.mock();
         plugin = MockBukkit.load(HardcorePlugin.class);
-        world = server.addSimpleWorld("world_test");
+        world = new WorldMock(Material.STONE, -64, 320, 63); // ground up to y=63, so the death spot at y=64 is suitable
+        world.setName("world_test");
+        server.addWorld(world);
         reviver = server.addPlayer(); // joins first, so the death does not end the world
         reviver.teleport(spot());
         dead = server.addPlayer();

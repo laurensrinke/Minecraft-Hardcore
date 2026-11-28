@@ -55,8 +55,7 @@ class Graves implements Listener {
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         var player = event.getPlayer();
-        // shortcut: the death spot is used as is; ticket #3 replaces this with the search for suitable ground.
-        Block base = player.getLocation().getBlock();
+        Block base = GraveSite.find(player.getLocation(), player.getFallDistance(), facing(player.getLocation().getYaw()));
         var world = base.getWorld();
         long day = world.getFullTime() / 24000 + 1;
         var nameTag = world.spawn(new Location(world, base.getX() + 0.5, base.getY() + 3, base.getZ() + 0.5), ArmorStand.class, stand -> {
