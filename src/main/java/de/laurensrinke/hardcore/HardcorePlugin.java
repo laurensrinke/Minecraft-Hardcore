@@ -1,0 +1,60 @@
+package de.laurensrinke.hardcore;
+
+import net.kyori.adventure.text.Component;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+// Not final: MockBukkit subclasses the plugin class when loading it.
+public class HardcorePlugin extends JavaPlugin implements Listener {
+    static final Component DEAD_MESSAGE = Component.text("Du bist tot. Warte auf Wiederbelebung.");
+
+    /** Everything that must survive a restart lives in data.yml: loaded in onEnable, saved on every change. */
+    private File dataFile;
+    private YamlConfiguration data;
+    /** UUIDs of Tote. Read by the async pre-login thread, hence concurrent. */
+    private Set<UUID> dead;
+
+    @Override
+    public void onEnable() {
+        dataFile = new File(getDataFolder(), "data.yml");
+        data = YamlConfiguration.loadConfiguration(dataFile);
+        dead = ConcurrentHashMap.newKeySet();
+        data.getStringList("dead").forEach(id -> dead.add(UUID.fromString(id)));
+        getServer().getPluginManager().registerEvents(this, this);
+    }
+
+    private void saveData() {
+        data.set("dead", dead.stream().map(UUID::toString).sorted().toList());
+        try {
+            data.save(dataFile);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not save " + dataFile, e);
+        }
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        var player = event.getPlayer();
+        dead.add(player.getUniqueId());
+        saveData();
+        // Kick one tick later: kicking inside the death event interrupts vanilla's death handling.
+        getServer().getScheduler().runTask(this, () -> player.kick(DEAD_MESSAGE));
+    }
+
+    @EventHandler
+    public void onPreLogin(AsyncPlayerPreLoginEvent event) {
+        if (dead.contains(event.getUniqueId())) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, DEAD_MESSAGE);
+        }
+    }
+}

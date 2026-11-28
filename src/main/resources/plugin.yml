@@ -1,0 +1,4 @@
+name: Hardcore
+version: '${version}'
+main: de.laurensrinke.hardcore.HardcorePlugin
+api-version: '26.3'
