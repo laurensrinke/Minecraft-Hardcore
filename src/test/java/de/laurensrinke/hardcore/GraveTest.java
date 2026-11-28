@@ -136,8 +136,8 @@ class GraveTest {
 
     @Test
     void playersCannotBreakCrossOrHeadButMayBreakTheChest() {
+        PlayerMock digger = server.addPlayer(); // joins first, so the death does not end the world
         dieAt(world);
-        PlayerMock digger = server.addPlayer();
         for (Block b : crossAndHead(world)) {
             Material before = b.getType();
             digger.simulateBlockBreak(b);
@@ -177,12 +177,13 @@ class GraveTest {
 
     @Test
     void graveStaysProtectedAfterServerRestart() {
+        PlayerMock digger = server.addPlayer(); // alive, so a broken head would really be broken
         dieAt(world);
         server.getPluginManager().disablePlugin(plugin);
         server.getPluginManager().enablePlugin(plugin);
 
         Block head = at(world, 10, 67, 20);
-        server.addPlayer().simulateBlockBreak(head);
+        digger.simulateBlockBreak(head);
         assertEquals(Material.PLAYER_HEAD, head.getType());
     }
 
