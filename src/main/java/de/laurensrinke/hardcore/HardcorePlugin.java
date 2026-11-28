@@ -23,6 +23,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration data;
     /** UUIDs of Tote. Read by the async pre-login thread, hence concurrent. */
     private Set<UUID> dead;
+    private Graves graves;
 
     @Override
     public void onEnable() {
@@ -31,9 +32,16 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         dead = ConcurrentHashMap.newKeySet();
         data.getStringList("dead").forEach(id -> dead.add(UUID.fromString(id)));
         getServer().getPluginManager().registerEvents(this, this);
+        graves = new Graves(this);
+        getServer().getPluginManager().registerEvents(graves, this);
     }
 
-    private void saveData() {
+    YamlConfiguration data() { return data; }
+
+    Graves graves() { return graves; }
+
+    /** Writes data.yml. Callers set their own top-level key in {@link #data()} first. */
+    void saveData() {
         data.set("dead", dead.stream().map(UUID::toString).sorted().toList());
         try {
             data.save(dataFile);
