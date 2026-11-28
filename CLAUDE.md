@@ -2,6 +2,10 @@
 
 Server-Mod für einen Hardcore-Minecraft-Server.
 
+## Implementierung
+
+Bei jeder Implementierung (auch `/implement`, `/implement-spec`) zuerst den Skill `ponytail` laden. Implementer-Subagents bekommen im Auftrag die Zeile „Lade zuerst den Skill ponytail“.
+
 ## Agent skills
 
 ### Issue tracker
