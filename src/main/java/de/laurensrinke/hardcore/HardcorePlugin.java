@@ -1,6 +1,7 @@
 package de.laurensrinke.hardcore;
 
 import net.kyori.adventure.text.Component;
+import org.bukkit.GameMode;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -23,6 +24,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration data;
     /** UUIDs of Tote. Read by the async pre-login thread, hence concurrent. */
     private Set<UUID> dead;
+    private WorldEnd worldEnd;
 
     @Override
     public void onEnable() {
@@ -31,9 +33,23 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         dead = ConcurrentHashMap.newKeySet();
         data.getStringList("dead").forEach(id -> dead.add(UUID.fromString(id)));
         getServer().getPluginManager().registerEvents(this, this);
+        worldEnd = new WorldEnd(this);
+        getServer().getPluginManager().registerEvents(worldEnd, this);
     }
 
-    private void saveData() {
+    YamlConfiguration data() {
+        return data;
+    }
+
+    boolean isDead(UUID id) {
+        return dead.contains(id);
+    }
+
+    public WorldEnd worldEnd() {
+        return worldEnd;
+    }
+
+    void saveData() {
         data.set("dead", dead.stream().map(UUID::toString).sorted().toList());
         try {
             data.save(dataFile);
@@ -48,12 +64,15 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         dead.add(player.getUniqueId());
         saveData();
         // Kick one tick later: kicking inside the death event interrupts vanilla's death handling.
-        getServer().getScheduler().runTask(this, () -> player.kick(DEAD_MESSAGE));
+        getServer().getScheduler().runTask(this, () -> {
+            if (worldEnd.hasEnded()) player.setGameMode(GameMode.SPECTATOR);
+            else player.kick(DEAD_MESSAGE);
+        });
     }
 
     @EventHandler
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (dead.contains(event.getUniqueId())) {
+        if (dead.contains(event.getUniqueId()) && !worldEnd.hasEnded()) {
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, DEAD_MESSAGE);
         }
     }
