@@ -77,7 +77,7 @@ public class ChapelPreview {
         world.forEach((p, b) -> {
             if (!keep.test(p)) return;
             for (Box x : shape(p, b)) {
-                Predicate<Pos> dark = q -> !cutaway && !world.containsKey(q) && indoors(q);
+                Predicate<Pos> dark = q -> !cutaway && !world.containsKey(q) && design.indoors(q);
                 double[] lit = {
                         dark.test(x.y2 >= p.y() + 1 ? new Pos(p.x(), p.y() + 1, p.z()) : p) ? .4 : 1,
                         dark.test(x.x2 >= p.x() + 1 ? new Pos(p.x() + 1, p.y(), p.z()) : p) ? .4 : 1,
@@ -118,14 +118,6 @@ public class ChapelPreview {
         }
         g.dispose();
         return img;
-    }
-
-    /** Air inside the nave, the tower and the doorways (a copy of the design's rooms, only for shading). */
-    static boolean indoors(Pos p) {
-        int x = Math.abs(p.x()), y = p.y(), z = p.z(), dz = Math.abs(z - 22);
-        return x <= 4 && z >= 3 && z <= 17 && y >= 1 && (y <= 10 || x <= 5 - (y - 11) / 2)
-                || z < 3 && y >= 1 && y <= 10 && x <= 4 && x + (3 - z) <= 6
-                || x <= 2 && dz <= 2 && y >= 1 && (y <= 14 || y >= 16 && y <= 26 && x + dz <= 3);
     }
 
     /** Seen from the north-west = the world turned 180 degrees about the vertical axis. */
@@ -370,7 +362,7 @@ public class ChapelPreview {
                 {"Schiff", "11 breit, 10 hoch, Spitzbogenfenster in Soul-Blau, Strebebögen mit Fialen"},
                 {"Westturm", "unten 7 × 7, oben achteckig mit Glocke, Helm mit Maßwerk, 45 Blöcke hoch"},
                 {"Friedhof", "6 Reihen à 4 Grabplätze (nummeriert) in der Mauer; weitere Reihen draußen neben dem Weg"},
-                {"Friedhofsmauer", "verfallen, unterschiedlich hoch, Soul Lanterns auf Pfeilern, alte Grabsteine innen"},
+                {"Friedhofsmauer", "verfallen, unterschiedlich hoch, Soul Lanterns auf Pfeilern, alte namenlose Grabmale innen"},
                 {"Torbogen", "im Süden; linke Hälfte und Schlussstein stehen, die rechte liegt im Gras"},
                 {"Weg", "vom Portal durchs Tor bis einige Blöcke vor die Mauer"},
                 {"Unzerstörbar", "der ganze Bauraum, vom Grund bis zum Himmel"},

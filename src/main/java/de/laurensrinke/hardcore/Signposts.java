@@ -70,7 +70,8 @@ class Signposts implements Listener {
                 f -> f.setFacingDirection(chapel.frameFacing(), true));
         var decorations = item.getData(DataComponentTypes.MAP_DECORATIONS);
         frame.setItem(item);
-        // MockBukkit's setItem drops data components and its getItem is the live stack; on Paper both are copies and the red X stays anyway.
+        // shortcut: sets MAP_DECORATIONS again only for MockBukkit, whose setItem drops data components (on Paper the red X stays anyway);
+        // remove once MockBukkit's ItemFrame.setItem keeps data components.
         if (decorations != null) frame.getItem().setData(DataComponentTypes.MAP_DECORATIONS, decorations);
     }
 

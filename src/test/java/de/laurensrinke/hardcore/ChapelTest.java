@@ -104,9 +104,9 @@ class ChapelTest {
         int north = 0;
         for (int x = -16; x <= 16; x++) if (isMasonry(at(x, 1, -6))) north++;
         assertTrue(north >= 15, "north wall");
-        int gravestones = 0;
-        for (int x = -16; x <= 16; x++) for (int z = -5; z <= 51; z++) if (Math.abs(x) >= 13 && at(x, 1, z).getType().name().endsWith("_WALL")) gravestones++;
-        assertTrue(gravestones >= 4, "old nameless gravestones inside the wall");
+        int graveMarkers = 0;
+        for (int x = -16; x <= 16; x++) for (int z = -5; z <= 51; z++) if (Math.abs(x) >= 13 && at(x, 1, z).getType().name().endsWith("_WALL")) graveMarkers++;
+        assertTrue(graveMarkers >= 4, "old nameless grave markers inside the wall");
 
         for (int y = 1; y <= 8; y++) assertTrue(isMasonry(at(-4, y, 52)), "left half of the gate stands, y " + y);
         assertEquals(Material.CHISELED_STONE_BRICKS, at(0, 10, 52).getType(), "keystone");

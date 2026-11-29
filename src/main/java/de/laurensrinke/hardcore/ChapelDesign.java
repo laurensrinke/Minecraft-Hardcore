@@ -1,6 +1,7 @@
 package de.laurensrinke.hardcore;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ public final class ChapelDesign {
     private final Map<Pos, String> blocks = new LinkedHashMap<>();
     private final List<Pos> frameSlots = new ArrayList<>();
     private final List<Pos> plots = new ArrayList<>();
+    private final Set<Pos> rooms = new HashSet<>();
 
     private interface Stone { String at(int x, int y, int z); }
 
@@ -75,6 +77,8 @@ public final class ChapelDesign {
     public List<Pos> frameSlots() { return frameSlots; }
     /** The block where each free plot's cross starts (one above the ground). */
     public List<Pos> plots() { return plots; }
+    /** Inside nave, choir, roof space or tower: indoors even where pews or chains stand. */
+    public boolean indoors(Pos p) { return rooms.contains(p); }
 
     private void ground() {
         for (int x = MIN.x; x <= MAX.x; x++)
@@ -100,7 +104,7 @@ public final class ChapelDesign {
             for (int x = -HW; x <= HW; x++)
                 for (int z = Z0; z <= Z1; z++) {
                     boolean sideWall = Math.abs(x) == HW;
-                    if (!sideWall && z != Z1) { set(x, y, z, null); continue; }
+                    if (!sideWall && z != Z1) { room(x, y, z); continue; }
                     if (!sideWall) { set(x, y, z, WALL.at(x, y, z)); continue; }
                     int off = (z - Z0) % bay;
                     boolean pier = off == 0 || z == Z1;
@@ -120,41 +124,39 @@ public final class ChapelDesign {
                 set(s * (HW + 2), H + 1, z, "stone_brick_stairs[facing=" + side(s) + "]");
                 set(x2, H, z, "chiseled_stone_bricks");
                 set(x2, H + 1, z, "stone_brick_wall");
-                set(x2, H + 2, z, "stone_brick_wall");
-                set(x2, H + 3, z, "soul_lantern");
+                pinnacle(x2, H + 2, z);
                 set(s * (HW + 4), 1, z, "stone_brick_stairs[facing=" + inward(s) + "]");
             }
     }
 
     /** Half-octagon choir north of the nave with a window in every face and a steep pointed roof. */
     private void apse() {
-        int r = HW, mm = (int) Math.floor(r * 1.5) - r;
+        int r = HW, vertexOffset = vertexOffset(r);
         for (int x = -r - 2; x <= r + 2; x++)
             for (int dz = -r - 2; dz <= 0; dz++) {
                 int z = Z0 + dz;
                 if (!oct(x, dz, r)) continue;
                 boolean shell = !oct(x, dz, r - 1);
-                boolean vertex = Math.abs(x) == r && Math.abs(dz) == mm || Math.abs(dz) == r && Math.abs(x) == mm;
+                boolean vertex = Math.abs(x) == r && Math.abs(dz) == vertexOffset || Math.abs(dz) == r && Math.abs(x) == vertexOffset;
                 for (int y = 1; y <= H; y++) {
-                    if (!shell) { set(x, y, z, null); continue; }
+                    if (!shell) { room(x, y, z); continue; }
                     if (dz == 0) continue;
-                    boolean win = !vertex && y >= 3 && y <= H - 1 && !(Math.abs(x) == r && dz > -mm);
+                    boolean win = !vertex && y >= 3 && y <= H - 1 && !(Math.abs(x) == r && dz > -vertexOffset);
                     set(x, y, z, vertex ? PIER.at(x, y, z) : win ? SOUL_GLASS[pick(x, y, z, 211, SOUL_GLASS.length)] : WALL.at(x, y, z));
                 }
                 if (vertex) {
                     boolean onSide = Math.abs(x) == r;
                     int bx = onSide ? x + Integer.signum(x) : x, bz = onSide ? z : z - 1;
                     for (int y = 1; y <= H + 1; y++) set(bx, y, bz, WALL.at(bx, y, bz));
-                    set(bx, H + 2, bz, "stone_brick_wall");
-                    set(bx, H + 3, bz, "soul_lantern");
+                    pinnacle(bx, H + 2, bz);
                 }
             }
         for (int k = 0; ; k++) {
-            double rr = r + 0.6 - k * 0.55;
-            if (rr < 0.4) { set(0, H + 1 + k, Z0, "stone_brick_wall"); break; }
+            double ringRadius = r + 0.6 - k * 0.55;
+            if (ringRadius < 0.4) { set(0, H + 1 + k, Z0, "stone_brick_wall"); break; }
             for (int x = -r - 1; x <= r + 1; x++)
                 for (int dz = -r - 1; dz <= 0; dz++)
-                    if (oct(x, dz, rr) && !oct(x, dz, rr - 1.3)) set(x, H + 1 + k, Z0 + dz, "polished_blackstone");
+                    if (oct(x, dz, ringRadius) && !oct(x, dz, ringRadius - 1.3)) set(x, H + 1 + k, Z0 + dz, "polished_blackstone");
         }
     }
 
@@ -167,7 +169,7 @@ public final class ChapelDesign {
                     for (int s : new int[]{-1, 1})
                         set(d * s, y, z, k == 0 ? "polished_blackstone" : "polished_blackstone_brick_stairs[facing=" + inward(s) + "]");
                 for (int x = -d + 1; x <= d - 1; x++) { set(x, y, Z0, WALL.at(x, y, Z0)); set(x, y, Z1, WALL.at(x, y, Z1)); }
-                for (int x = -d + 1; x <= d - 1; x++) for (int z = Z0 + 1; z < Z1; z++) set(x, y, z, null);
+                for (int x = -d + 1; x <= d - 1; x++) for (int z = Z0 + 1; z < Z1; z++) room(x, y, z);
             }
         fill(0, y, Z0, 0, y, Z1 + 1, "polished_blackstone_slab");
     }
@@ -194,7 +196,8 @@ public final class ChapelDesign {
                 for (int z = cz - 3; z <= cz + 3; z++) {
                     boolean shell = Math.abs(x) == 3 || Math.abs(z - cz) == 3;
                     boolean corner = Math.abs(x) == 3 && Math.abs(z - cz) == 3;
-                    set(x, y, z, !shell ? null : corner ? "polished_deepslate" : WALL.at(x, y, z));
+                    if (!shell) room(x, y, z);
+                    else set(x, y, z, corner ? "polished_deepslate" : WALL.at(x, y, z));
                 }
         for (int y = 7; y <= 11; y++) set(0, y, 25, y == 11 ? "chiseled_stone_bricks" : "cyan_stained_glass");
         for (int s : new int[]{-1, 1})
@@ -212,24 +215,27 @@ public final class ChapelDesign {
                 for (int dz = -3; dz <= 3; dz++) {
                     if (!oct(dx, dz, 3)) continue;
                     int z = cz + dz;
-                    if (oct(dx, dz, 2)) { set(dx, y, z, null); continue; }
-                    boolean fc = faceCenter(dx, dz);
-                    set(dx, y, z, fc && y >= 22 && y <= 25 ? null : fc && y >= 17 && y <= 20 ? "cyan_stained_glass" : WALL.at(dx, y, z));
+                    if (oct(dx, dz, 2)) { room(dx, y, z); continue; }
+                    boolean faceMiddle = faceCenter(dx, dz);
+                    set(dx, y, z, faceMiddle && y >= 22 && y <= 25 ? null : faceMiddle && y >= 17 && y <= 20 ? "cyan_stained_glass" : WALL.at(dx, y, z));
                 }
         set(0, 23, cz, "bell[attachment=ceiling]");
         for (int sx : new int[]{-1, 1})
-            for (int sz : new int[]{-1, 1}) pinnacle(3 * sx, 16, cz + 3 * sz);
+            for (int sz : new int[]{-1, 1}) {
+                set(3 * sx, 16, cz + 3 * sz, "chiseled_stone_bricks");
+                pinnacle(3 * sx, 17, cz + 3 * sz);
+            }
         for (int dx = -4; dx <= 4; dx++)
             for (int dz = -4; dz <= 4; dz++)
                 if (oct(dx, dz, 4)) set(dx, 27, cz + dz, oct(dx, dz, 3) ? "polished_deepslate" : "polished_blackstone_slab");
-        int mm = (int) Math.floor(4 * 1.5) - 4;
+        int vertexOffset = vertexOffset(4);
         for (int sx : new int[]{-1, 1})
             for (int sz : new int[]{-1, 1})
-                for (int[] v : new int[][]{{4, mm}, {mm, 4}}) {
+                for (int[] v : new int[][]{{4, vertexOffset}, {vertexOffset, 4}}) {
                     int x = sx * v[0], z = cz + sz * v[1];
                     set(x, 28, z, "chiseled_stone_bricks");
-                    set(x, 29, z, "stone_brick_wall");
-                    set(x, 30, z, v[0] == 4 ? "soul_lantern" : "stone_brick_wall");
+                    if (v[0] == 4) pinnacle(x, 29, z);
+                    else fill(x, 29, z, x, 30, z, "stone_brick_wall");
                 }
         spire(cz, 28, 14);
     }
@@ -238,11 +244,11 @@ public final class ChapelDesign {
     private void spire(int cz, int y0, int height) {
         double r0 = 3;
         for (int k = 0; k < height; k++) {
-            double rr = r0 * (1 - k / (double) height) + 0.25;
+            double ringRadius = r0 * (1 - k / (double) height) + 0.25;
             for (int dx = -3; dx <= 3; dx++)
                 for (int dz = -3; dz <= 3; dz++) {
-                    if (!oct(dx, dz, rr) || oct(dx, dz, rr - 1)) continue;
-                    boolean open = k % 3 == 1 && faceCenter(dx, dz) && rr >= 1.3 && k < height - 3;
+                    if (!oct(dx, dz, ringRadius) || oct(dx, dz, ringRadius - 1)) continue;
+                    boolean open = k % 3 == 1 && faceCenter(dx, dz) && ringRadius >= 1.3 && k < height - 3;
                     set(dx, y0 + k, cz + dz, open ? null : "deepslate_tiles");
                 }
         }
@@ -251,14 +257,13 @@ public final class ChapelDesign {
         set(0, top + 1, cz, "stone_brick_wall");
         set(-1, top + 1, cz, "stone_brick_wall");
         set(1, top + 1, cz, "stone_brick_wall");
-        set(0, top + 2, cz, "stone_brick_wall");
-        set(0, top + 3, cz, "soul_lantern");
+        pinnacle(0, top + 2, cz);
     }
 
+    /** The stacked pinnacle: a stone brick wall at y with a soul lantern on top. */
     private void pinnacle(int x, int y, int z) {
-        set(x, y, z, "chiseled_stone_bricks");
-        set(x, y + 1, z, "stone_brick_wall");
-        set(x, y + 2, z, "soul_lantern");
+        set(x, y, z, "stone_brick_wall");
+        set(x, y + 1, z, "soul_lantern");
     }
 
     /** Pointed portal in the south wall at z with a stepped arch in front and a hanging soul lantern. */
@@ -280,7 +285,7 @@ public final class ChapelDesign {
 
     /**
      * The Friedhofsmauer: of varying height, partly collapsed with rubble in the grass, soul lanterns on some pillars and old
-     * nameless gravestones inside. In the south the broken gate: the left half of the arch and the keystone still stand.
+     * nameless grave markers (walls and slabs) inside. In the south the broken gate: the left half of the arch and the keystone still stand.
      */
     private void cemeteryWall() {
         List<int[]> line = new ArrayList<>();
@@ -421,6 +426,9 @@ public final class ChapelDesign {
         return Math.abs(x) <= r && Math.abs(dz) <= r && Math.abs(x) + Math.abs(dz) <= r * 1.5 + 0.01;
     }
 
+    /** How far from the middle of a side the octagon of radius r has its corners. */
+    private static int vertexOffset(int r) { return (int) Math.floor(r * 1.5) - r; }
+
     private static boolean faceCenter(int x, int dz) { return x == 0 || dz == 0 || Math.abs(x) == Math.abs(dz); }
 
     private static String side(int s) { return s < 0 ? "west" : "east"; }
@@ -457,6 +465,12 @@ public final class ChapelDesign {
     private void set(int x, int y, int z, String block) {
         if (block == null) blocks.remove(new Pos(x, y, z));
         else blocks.put(new Pos(x, y, z), "minecraft:" + block);
+    }
+
+    /** Air inside a building. */
+    private void room(int x, int y, int z) {
+        set(x, y, z, null);
+        rooms.add(new Pos(x, y, z));
     }
 
     private void fill(int x1, int y1, int z1, int x2, int y2, int z2, String block) {
