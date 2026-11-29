@@ -1,5 +1,6 @@
 package de.laurensrinke.hardcore;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import de.laurensrinke.hardcore.ChapelDesign.Pos;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
@@ -10,6 +11,9 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
@@ -20,8 +24,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * The Kapelle of the overworld with its Friedhof. Built once per world from {@link ChapelDesign}, then only
- * loaded from data.yml, key "chapel":
+ * The Kapelle of the overworld with its Friedhof. Built per world from {@link ChapelDesign}, rebuilt once per new
+ * design version (ADR 0001), otherwise only loaded from data.yml, key "chapel":
  * <pre>
  * chapel:
  *   world: world UUID (another UUID = a new world, so a new chapel is built)
@@ -38,6 +42,8 @@ import java.util.function.Predicate;
 public final class Chapel {
     static final int RADIUS = 1000;
     private static final int ATTEMPTS = 400;
+    /** How deep the ground under the chapel is filled up at most. */
+    private static final int FOUNDATION = 30;
     /** Open ground: what a forest floor is made of. (Not Tag.DIRT: MockBukkit leaves tags empty.) */
     private static final Set<Material> GROUND = Set.of(Material.GRASS_BLOCK, Material.DIRT, Material.PODZOL,
             Material.COARSE_DIRT, Material.ROOTED_DIRT, Material.MOSS_BLOCK, Material.PALE_MOSS_BLOCK, Material.MUD,
@@ -53,35 +59,89 @@ public final class Chapel {
     /** Registered with the ProtectedArea once and grown in place by addRow, so new rows are protected at once. */
     private final BoundingBox area;
 
-    private Chapel(HardcorePlugin plugin, World world, ConfigurationSection data, ProtectedArea protection) {
+    private Chapel(HardcorePlugin plugin, World world, ConfigurationSection data) {
         this.plugin = plugin;
         this.world = world;
         this.data = data;
         if (data.get("area") instanceof BoundingBox stored) area = stored.clone();
-        else {
+        else { // version 1 stored no area: its build space was x -10..10, z -1..35
             Vector o = data.getVector("origin");
             area = new BoundingBox(o.getX() - 10, world.getMinHeight(), o.getZ() - 1, o.getX() + 11, world.getMaxHeight(), o.getZ() + 36);
             plots().forEach(this::addToArea);
         }
-        protection.protect(world, area);
     }
 
-    /** Loads the overworld's chapel from data.yml, building it first if this world has none yet. */
+    /**
+     * Loads the overworld's chapel from data.yml. A world without one gets the current design; a chapel of an older
+     * version is rebuilt once (ADR 0001): at its origin if the new build space fits there, else at a new site, with the
+     * old site cleared. Wegweiser and Friedhof crosses move along in the same order.
+     */
     static Chapel loadOrBuild(HardcorePlugin plugin, ProtectedArea protection) {
         if (plugin.getServer().getWorlds().isEmpty()) return null; // only in tests that never add a world
         World world = plugin.getServer().getWorlds().getFirst();
         ConfigurationSection data = plugin.data().getConfigurationSection("chapel");
-        if (data == null || !world.getUID().toString().equals(data.getString("world"))) {
-            Block site = findSite(world, new Random());
-            if (site == null) {
-                plugin.getLogger().warning("Kein Boden für die Kapelle im Umkreis gefunden; nächster Versuch beim nächsten Start.");
-                return null;
-            }
-            data = plugin.data().createSection("chapel");
-            build(plugin, site, data);
-            plugin.saveData();
+        Chapel old = data != null && world.getUID().toString().equals(data.getString("world")) ? new Chapel(plugin, world, data) : null;
+        int oldVersion = old == null ? 0 : data.getInt("version", 1);
+        Chapel chapel = old;
+        if (old == null || oldVersion < ChapelDesign.VERSION) {
+            Block site = old != null && fits(plugin, old.origin().getBlock()) ? old.origin().getBlock() : findSite(plugin, world, new Random());
+            if (site == null) plugin.getLogger().warning("Kein Boden für die Kapelle im Umkreis gefunden; nächster Versuch beim nächsten Start.");
+            else chapel = rebuild(plugin, old, site, oldVersion);
         }
-        return new Chapel(plugin, world, data, protection);
+        if (chapel != null) protection.protect(world, chapel.area);
+        return chapel;
+    }
+
+    /** Builds the current design at site. With an old chapel: takes down its Wegweiser and crosses, clears it and moves them over. */
+    private static Chapel rebuild(HardcorePlugin plugin, Chapel old, Block site, int oldVersion) {
+        var signposts = old == null ? List.<ItemStack>of() : Signposts.takeDown(old);
+        var heads = old == null ? List.<PlayerProfile>of() : plugin.cemetery().heads(site.getWorld());
+        boolean sameSite = old != null && site.equals(old.origin().getBlock());
+        if (old != null) old.clear();
+        var chapel = new Chapel(plugin, site.getWorld(), build(plugin, site, plugin.data().createSection("chapel")));
+        plugin.saveData();
+        if (old == null) return chapel;
+        int moved = Signposts.hangUp(chapel, signposts);
+        int crosses = plugin.cemetery().moveTo(chapel, heads);
+        plugin.getLogger().info("Kapelle neu gebaut: Version " + oldVersion + " -> Version " + ChapelDesign.VERSION + " bei "
+                + site.getX() + ", " + site.getY() + ", " + site.getZ() + (sameSite ? " (alter Ort)" : " (neuer Ort)")
+                + ", " + moved + " Wegweiser und " + crosses + " Kreuze umgezogen.");
+        return chapel;
+    }
+
+    /** Ground instead of chapel: grass at the origin's level, air above it up to the sky, in the whole area. */
+    private void clear() {
+        int ground = origin().getBlockY();
+        int x1 = (int) area.getMinX(), x2 = (int) area.getMaxX(), z1 = (int) area.getMinZ(), z2 = (int) area.getMaxZ();
+        removeFrames(world, new BoundingBox(x1, ground, z1, x2, world.getMaxHeight(), z2));
+        for (int x = x1; x < x2; x++)
+            for (int z = z1; z < z2; z++) {
+                world.getBlockAt(x, ground, z).setType(Material.GRASS_BLOCK, false);
+                for (int y = ground + 1; y < world.getMaxHeight(); y++) {
+                    Block b = world.getBlockAt(x, y, z);
+                    if (!b.isEmpty()) b.setType(Material.AIR, false);
+                }
+            }
+    }
+
+    private static void removeFrames(World world, BoundingBox box) {
+        world.getNearbyEntities(box, e -> e instanceof ItemFrame).forEach(Entity::remove);
+    }
+
+    /**
+     * The build space at ground holds no Grab (Kreuz, head, Grabkiste or Lodestone).
+     * shortcut: only Gräber are checked, not players' builds (none stood near the chapel so far); check blocks too if that changes.
+     */
+    private static boolean fits(HardcorePlugin plugin, Block ground) {
+        var space = buildSpace(ground).expand(1, 3, 1); // a Grab reaches 1 to the side and 3 up and down from its base
+        return plugin.graves().all().stream().noneMatch(g -> g.world().equals(ground.getWorld().getName())
+                && space.contains(g.x() + .5, g.y() + .5, g.z() + .5));
+    }
+
+    /** From the deepest foundation block up to the top of the design. */
+    private static BoundingBox buildSpace(Block ground) {
+        return new BoundingBox(ground.getX() + ChapelDesign.MIN.x(), ground.getY() - FOUNDATION, ground.getZ() + ChapelDesign.MIN.z(),
+                ground.getX() + ChapelDesign.MAX.x() + 1, ground.getY() + ChapelDesign.MAX.y() + 1, ground.getZ() + ChapelDesign.MAX.z() + 1);
     }
 
     public Location origin() { return location(data.getVector("origin")); }
@@ -134,10 +194,11 @@ public final class Chapel {
         return ((List<Vector>) data.getList(key, List.of())).stream().map(this::location).toList();
     }
 
-    private static void build(HardcorePlugin plugin, Block ground, ConfigurationSection data) {
+    private static ConfigurationSection build(HardcorePlugin plugin, Block ground, ConfigurationSection data) {
         World world = ground.getWorld();
         Vector origin = ground.getLocation().toVector();
         var design = new ChapelDesign();
+        removeFrames(world, buildSpace(ground));
         for (int x = ChapelDesign.MIN.x(); x <= ChapelDesign.MAX.x(); x++)
             for (int z = ChapelDesign.MIN.z(); z <= ChapelDesign.MAX.z(); z++) {
                 for (int y = 0; y <= ChapelDesign.MAX.y(); y++) {
@@ -149,7 +210,7 @@ public final class Chapel {
                 }
                 boolean underChapel = Math.abs(x) <= 9 && z <= 28;
                 Material foundation = underChapel ? Material.COBBLED_DEEPSLATE : Material.DIRT;
-                for (int y = -1; y >= -30; y--) {
+                for (int y = -1; y >= -FOUNDATION; y--) {
                     Block below = ground.getRelative(x, y, z);
                     if (below.getType().isSolid() && !below.getType().name().endsWith("_LEAVES")) break;
                     below.setType(foundation, false);
@@ -166,6 +227,7 @@ public final class Chapel {
         data.set("area", new BoundingBox(origin.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), origin.getZ() + ChapelDesign.MIN.z(),
                 origin.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), origin.getZ() + ChapelDesign.MAX.z() + 1));
         plugin.getLogger().info("Kapelle gebaut.");
+        return data;
     }
 
     // shortcut: an unknown block state falls back to the bare block (MockBukkit lacks iron bars, chain, hanging lantern), check the log if the chapel looks wrong on a real server.
@@ -183,7 +245,7 @@ public final class Chapel {
     }
 
     /** A random spot on open ground within RADIUS of the world spawn, in a Wald or Jungle if one is found; null without any open ground. */
-    private static Block findSite(World world, Random random) {
+    private static Block findSite(HardcorePlugin plugin, World world, Random random) {
         Location spawn = world.getSpawnLocation();
         Block fallback = null;
         for (int i = 0; i < ATTEMPTS; i++) {
@@ -191,7 +253,7 @@ public final class Chapel {
             int x = spawn.getBlockX() + (int) (r * Math.cos(angle)), z = spawn.getBlockZ() + (int) (r * Math.sin(angle));
             // NO_LEAVES: the forest floor, not the canopy. Ground on top = above ground, not water or a tree trunk.
             Block top = world.getHighestBlockAt(x, z, HeightMap.MOTION_BLOCKING_NO_LEAVES);
-            if (!GROUND.contains(top.getType())) continue;
+            if (!GROUND.contains(top.getType()) || !fits(plugin, top)) continue;
             if (WOODS.contains(top.getBiome())) return top;
             if (fallback == null) fallback = top;
         }

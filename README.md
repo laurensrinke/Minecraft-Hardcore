@@ -59,7 +59,8 @@ Diese Punkte kann MockBukkit nicht prüfen (Spec #9, Testing Decisions). Am best
 
 ### Kapelle
 - [ ] Die Kapelle steht auf echtem Gelände in einem Forest oder Jungle. Hang, Fundament und gefällte Bäume oder Blätter sehen in Ordnung aus
-- [ ] Iron Bars, Chains, hängende Lanterns und Stairs zeigen ihre richtige Form
+- [ ] Chains, hängende Soul Lanterns, Bell, Walls und Stairs zeigen ihre richtige Form; die Kapelle wirkt von Weitem und nachts wie im Vorschaubild
+- [ ] Bestehende Welt mit der ersten Kapelle (vorher `data.yml` und Weltordner sichern): Nach dem Start steht die gotische Kapelle am alten Ort, im Log steht „Kapelle neu gebaut …“, alle Wegweiser hängen in gleicher Reihenfolge, Schatzkarten zeigen das rote X, alle Kreuze stehen mit Skin und Schild auf dem Friedhof
 - [ ] Die Platzsuche beim ersten Start dauert nicht unangenehm lange
 
 ### Wegweiser am Altar

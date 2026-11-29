@@ -21,7 +21,7 @@ Ein Paket `de.laurensrinke.hardcore`. `HardcorePlugin` registriert in `onEnable`
 | `Grave` (record) / `Graves` | Grab: Blöcke, Schutz, `at(block)`, `remove(grave)` | `graves` |
 | `GraveSite` | Ortsfindung für das Grab | – |
 | `Revivals` | Wiederbelebung per Totem | `revivals.<uuid>` |
-| `Chapel` / `ChapelDesign` | Kapelle: Platzsuche, Bau, Frame-Slots, Friedhofsplätze, `addRow` | `chapel` |
+| `Chapel` / `ChapelDesign` | Kapelle: Platzsuche, Bau, Neubau bei neuer Bauversion, Frame-Slots, Friedhofsplätze, `addRow` | `chapel` |
 | `ProtectedArea` | Schutz von Kapelle, Friedhof und Altar-Frames | – |
 | `Cemetery` | Kreuz zieht nach der Wiederbelebung auf den Friedhof | `cemetery` |
 | `Signposts` | Wegweiser in die Altar-Frames | – (die Frames sind der Zustand) |
@@ -31,7 +31,9 @@ Abhängigkeiten, die man leicht übersieht:
 - Alles, was einen Toten zurückholt, muss vorher `plugin.worldEnd().hasEnded()` prüfen.
 - `Revivals.removeCross` ist die einzige Stelle, die ein Kreuz abräumt: Sie ruft `Cemetery.bury`, entfernt Kreuz, Head und Namensschild (TextDisplay, UUID in `grave.nameTag()`) und dann `graves().remove(grave)`. `remove` füllt den Lodestone (Nether/End), nimmt aber das Namensschild nicht mit.
 - `GraveSite.fits` lehnt Plätze ab, die die Kapelle (`inChapelArea`), ein anderes Grab oder einen Block mit Inventar treffen würden.
-- `Chapel.addRow` besitzt `chapel.plots` und vergrößert die geschützte Box. Andere Klassen schreiben den Key `chapel` nicht.
+- `Chapel.addRow` besitzt `chapel.plots` und vergrößert die geschützte Box (`chapel.area`). Andere Klassen schreiben den Key `chapel` nicht.
+- Bauversion: Jede Änderung an `ChapelDesign` erhöht `ChapelDesign.VERSION`. Beim nächsten Start baut `Chapel.loadOrBuild` dann neu (ADR 0001): erst `Signposts.takeDown` und `Cemetery.heads`, dann Abriss und Bau, dann `Signposts.hangUp` und `Cemetery.moveTo`. Deshalb entsteht `Cemetery` in `onEnable` vor der Kapelle.
+- Der Schutzbereich steht in `chapel.area` und wird nie aus den Maßen der aktuellen Vorlage neu berechnet. Daten ohne `area` (Version 1) bekommen die alte Box x −10..10, z −1..35.
 - `plugin.chapel()` ist null, wenn kein Platz gefunden wurde (auch in Testwelten aus Stein).
 
 ## Persistenz

@@ -1,5 +1,6 @@
 package de.laurensrinke.hardcore;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -20,6 +21,7 @@ import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
 import org.bukkit.inventory.meta.MapMeta;
+import org.bukkit.map.MapCursor;
 import org.mockbukkit.mockbukkit.map.MapViewMock;
 import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterEach;
@@ -112,7 +114,8 @@ class SignpostTest {
         assertEquals(world, view.getWorld());
         assertEquals(10, view.getCenterX());
         assertEquals(20, view.getCenterZ());
-        // The red X (MAP_DECORATIONS) is not checked: MockBukkit's ItemStack.clone(), used by the frame, drops data components.
+        var redX = map.getData(DataComponentTypes.MAP_DECORATIONS).decorations().get("grave");
+        assertEquals(List.of(MapCursor.Type.RED_X, 10.0, 20.0), List.of(redX.type(), redX.x(), redX.z()));
         assertEquals(Material.STONE, world.getBlockAt(10, 63, 20).getType(), "no lodestone in the overworld");
     }
 

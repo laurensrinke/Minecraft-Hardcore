@@ -19,6 +19,8 @@ import org.bukkit.map.MapCursor;
 import org.bukkit.map.MapView;
 import org.bukkit.util.BoundingBox;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /** Hangs a Wegweiser to every new Grab in a free Item Frame at the altar of the Kapelle. Nothing persisted: the frames are the state. */
@@ -39,10 +41,37 @@ class Signposts implements Listener {
             plugin.getLogger().info("Altar voll, kein Wegweiser für " + grave.ownerName());
             return;
         }
+        hang(chapel, slot, signpost(grave));
+    }
+
+    /** The Wegweiser of the chapel's frames by slot, null for an empty slot. Removes the frames; see {@link #hangUp}. */
+    static List<ItemStack> takeDown(Chapel chapel) {
+        var items = new ArrayList<ItemStack>();
+        for (Location slot : chapel.frameSlots()) {
+            var frame = frameAt(slot);
+            items.add(frame == null || frame.getItem().isEmpty() ? null : frame.getItem());
+            if (frame != null) frame.remove();
+        }
+        return items;
+    }
+
+    /** Hangs the items from {@link #takeDown} into the chapel's frames, slot n to slot n; empty slots stay empty. Returns how many. */
+    static int hangUp(Chapel chapel, List<ItemStack> items) {
+        var slots = chapel.frameSlots();
+        int hung = 0;
+        for (int i = 0; i < Math.min(items.size(), slots.size()); i++)
+            if (items.get(i) != null) { hang(chapel, slots.get(i), items.get(i)); hung++; }
+        return hung;
+    }
+
+    private static void hang(Chapel chapel, Location slot, ItemStack item) {
         var frame = frameAt(slot);
         if (frame == null) frame = slot.getWorld().spawn(slot.toCenterLocation(), ItemFrame.class,
                 f -> f.setFacingDirection(chapel.frameFacing(), true));
-        frame.setItem(signpost(grave));
+        var decorations = item.getData(DataComponentTypes.MAP_DECORATIONS);
+        frame.setItem(item);
+        // MockBukkit's setItem drops data components and its getItem is the live stack; on Paper both are copies and the red X stays anyway.
+        if (decorations != null) frame.getItem().setData(DataComponentTypes.MAP_DECORATIONS, decorations);
     }
 
     private static ItemFrame frameAt(Location slot) {

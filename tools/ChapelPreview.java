@@ -28,12 +28,12 @@ public class ChapelPreview {
         File out = new File(args.length > 0 ? args[0] : "tmp/preview");
         out.mkdirs();
         Map<Pos, String> world = withSurroundings(design.blocks());
-        save(iso(world, false, false, b -> true, "Kapelle von Südosten", "Eingang mit Glockenturm, davor der leere Friedhof (12 Grabplätze)"),
+        save(iso(world, false, false, b -> true, "Kapelle von Südosten", "Westturm mit Portal, davor der Friedhof (12 Grabplätze)"),
                 new File(out, "1-kapelle-suedost.png"));
-        save(iso(world, true, false, b -> true, "Kapelle von Nordwesten", "Rückseite mit Altarwand und Kreuz aus Crying Obsidian"),
+        save(iso(world, true, false, b -> true, "Kapelle von Nordwesten", "Polygonchor, Strebebögen mit Fialen und Soul Lanterns"),
                 new File(out, "2-kapelle-nordwest.png"));
-        save(iso(world, false, true, p -> !(p.y() >= 5 && p.z() <= 24 && p.z() >= -1 && Math.abs(p.x()) <= 6),
-                        "Innenraum (Dach abgenommen)", "Altar, 14 Item-Frame-Plätze an der Altarwand, Bänke, Soul Lanterns"),
+        save(iso(world, false, true, p -> !(p.y() >= 6 && p.z() <= 26 && p.z() >= -5 && Math.abs(p.x()) <= 9),
+                        "Innenraum (Dach abgenommen)", "Altar im Chor, 14 Item-Frame-Plätze an der Altarwand, Bänke, Soul Lanterns"),
                 new File(out, "3-kapelle-innen.png"));
         save(plan(), new File(out, "4-grundriss.png"));
     }
@@ -46,7 +46,7 @@ public class ChapelPreview {
                 w.put(new Pos(x, 0, z), Math.floorMod(ChapelDesign.hash(x, 0, z), 4) == 0 ? "minecraft:podzol" : "minecraft:grass_block");
         w.putAll(blocks);
         // Only to the sides of both views (extreme x - z), so no tree hides the chapel.
-        int[][] trees = {{13, -5}, {15, 2}, {12, -2}, {-15, 30}, {-12, 34}, {-16, 23}};
+        int[][] trees = {{18, -6}, {19, 2}, {17, -2}, {-18, 36}, {-17, 41}, {-19, 30}};
         for (int[] t : trees) {
             for (int y = 1; y <= 5; y++) w.put(new Pos(t[0], y, t[1]), "minecraft:dark_oak_log");
             for (int dx = -2; dx <= 2; dx++)
@@ -118,11 +118,10 @@ public class ChapelPreview {
 
     /** Air inside the nave, the tower and the doorways (a copy of the design's rooms, only for shading). */
     static boolean indoors(Pos p) {
-        int x = Math.abs(p.x()), y = p.y(), z = p.z();
-        return x <= 4 && z >= 1 && z <= 18 && y >= 1 && (y < 8 || x <= 13 - y)
-                || x <= 1 && z >= 21 && z <= 23 && y >= 1 && y <= 19
-                || x <= 1 && (z == 19 || z == 20 || z == 24) && y >= 1 && y <= 3
-                || x == 0 && (z == 19 || z == 24) && y == 4;
+        int x = Math.abs(p.x()), y = p.y(), z = p.z(), dz = Math.abs(z - 22);
+        return x <= 4 && z >= 3 && z <= 17 && y >= 1 && (y <= 10 || x <= 5 - (y - 11) / 2)
+                || z < 3 && y >= 1 && y <= 10 && x <= 4 && x + (3 - z) <= 6
+                || x <= 2 && dz <= 2 && y >= 1 && (y <= 14 || y >= 16 && y <= 26 && x + dz <= 3);
     }
 
     /** Seen from the north-west = the world turned 180 degrees about the vertical axis. */
@@ -216,6 +215,7 @@ public class ChapelPreview {
         if (id.endsWith("candle")) return List.of(new Box(x + .3, y, z + .3, x + .7, y + .45, z + .7, c, 1));
         if (id.endsWith("_skull")) return List.of(new Box(x + .25, y, z + .25, x + .75, y + .5, z + .75, c, 1));
         if (id.endsWith("bell")) return List.of(new Box(x + .25, y + .1, z + .25, x + .75, y + .8, z + .75, c, 1));
+        if (id.endsWith("_stained_glass")) return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, .85f));
         if (id.endsWith("cobweb")) return List.of(new Box(x + .05, y + .05, z + .05, x + .95, y + .95, z + .95, c, .38f));
         if (id.endsWith("_leaves")) return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, .92f));
         return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, 1));
@@ -240,6 +240,16 @@ public class ChapelPreview {
             case "podzol" -> 0x5f4426;
             case "coarse_dirt" -> 0x6b4e35;
             case "dirt_path" -> 0x8a7046;
+            case "rooted_dirt" -> 0x7a5a3e;
+            case "gravel" -> 0x7f7b78;
+            case "mossy_cobblestone" -> 0x5f6e4f;
+            case "stone_bricks", "stone_brick_stairs", "stone_brick_slab", "stone_brick_wall" -> 0x7c7c7c;
+            case "chiseled_stone_bricks" -> 0x787878;
+            case "polished_blackstone", "polished_blackstone_slab" -> 0x35303a;
+            case "polished_blackstone_bricks", "polished_blackstone_brick_stairs" -> 0x2f2a33;
+            case "cyan_stained_glass" -> 0x2f8a96;
+            case "light_blue_stained_glass" -> 0x5ea3d4;
+            case "blue_stained_glass" -> 0x3445a8;
             case "cobbled_deepslate" -> 0x4b4b50;
             case "polished_deepslate", "polished_deepslate_stairs", "polished_deepslate_wall" -> 0x48484c;
             case "deepslate_tiles", "deepslate_tile_stairs", "deepslate_tile_slab", "deepslate_tile_wall" -> 0x37373b;
@@ -313,16 +323,16 @@ public class ChapelPreview {
         g.drawString("N ↑", left - 80, top + 20);
         label(g, "Altar", left + (0 - minX) * cell + cell / 2, top + (3 - minZ) * cell + cell + 26);
         label(g, "Turm", left + (0 - minX) * cell + cell / 2, top + (22 - minZ) * cell + 7);
-        label(g, "Eingang", left + (0 - minX) * cell + cell / 2, top + (26 - minZ) * cell + 14);
+        label(g, "Portal", left + (0 - minX) * cell + cell / 2, top + (28 - minZ) * cell + 14);
         int lx = left + cols * cell + 70, ly = top + 10;
         String[][] legend = {
-                {"Altar", "Tisch aus Chiseled Deepslate mit Kerzen und Schädel"},
+                {"Chor", "Halbachteck mit Altarwand, davor der Altar mit Kerzen und Schädel"},
                 {"Item Frames", "14 Plätze an der Altarwand, 2 Reihen à 7 (gold markiert: untere Reihe)"},
-                {"Bänke", "Dark Oak Stairs, Mittelgang zum Altar"},
-                {"Glockenturm", "Bell, Spitze mit Soul Lanterns, 28 Blöcke hoch"},
+                {"Schiff", "11 breit, 10 hoch, Spitzbogenfenster in Soul-Blau, Strebebögen mit Fialen"},
+                {"Westturm", "unten 7 × 7, oben achteckig mit Glocke, Helm mit Maßwerk, 45 Blöcke hoch"},
                 {"Friedhof", "3 Reihen à 4 Grabplätze (nummeriert); wächst nach Süden"},
-                {"Unzerstörbar", "das ganze Gelände, vom Grund bis zum Himmel"},
-                {"Größe", "21 × 37 Blöcke inkl. Friedhof; Kapelle 13 × 26"},
+                {"Unzerstörbar", "der ganze Bauraum, vom Grund bis zum Himmel"},
+                {"Größe", "27 × 46 Blöcke inkl. Friedhof"},
         };
         for (String[] l : legend) {
             g.setColor(TEXT);

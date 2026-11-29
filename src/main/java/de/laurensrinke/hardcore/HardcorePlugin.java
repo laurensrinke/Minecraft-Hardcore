@@ -43,8 +43,8 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(new Revivals(this), this);
         var protection = new ProtectedArea();
         getServer().getPluginManager().registerEvents(protection, this);
+        cemetery = new Cemetery(this); // before the chapel: rebuilding it moves the crosses
         chapel = Chapel.loadOrBuild(this, protection);
-        cemetery = new Cemetery(this);
         getServer().getPluginManager().registerEvents(new Signposts(this), this);
     }
 
