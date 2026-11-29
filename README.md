@@ -1,6 +1,6 @@
 # Minecraft-Hardcore
 
-Paper-Plugin für eine Hardcore-Welt im Multiplayer: Tote bekommen ein Grab und können von Lebenden zurückgeholt werden. Begriffe: [GLOSSARY.md](GLOSSARY.md), Spec: Issue #9.
+Paper-Plugin für eine Hardcore-Welt im Multiplayer: Tote bekommen ein Grab und können von Lebenden zurückgeholt werden. Begriffe: [GLOSSARY.md](GLOSSARY.md), Specs: Issue #9, Kapelle: Issue #13.
 
 Rein serverseitig, Spieler brauchen nichts zu installieren.
 
@@ -31,6 +31,23 @@ gradlew smokeTest   # Paper starten, auf „Done“ warten, stoppen, Log prüfen
 `smokeTest` startet Paper mit `hardcore=true` und dem frisch gebauten Plugin in einer neuen Welt unter `smoke/`, die `runServer`-Welt bleibt unberührt. Er stoppt den Server nach „Done“ per RCON; kommt „Done“ nicht binnen 10 Minuten, beendet der Task-Timeout ihn hart. Er scheitert und nennt die Zeilen, wenn `logs/latest.log` ein ERROR, eine Exception aus `de.laurensrinke.hardcore` oder die Block-State-Warnung der Kapelle zeigt. Nicht in der CI, weil dort niemand die EULA bestätigt. Im Run-Verzeichnis läuft immer nur ein Server: kein `smokeTest` neben `runServer` oder einem zweiten `smokeTest` (z. B. aus einem anderen Worktree), weil sich beide `logs/` teilen.
 
 Für einen echten Server: das Jar aus `build/libs/` nach `plugins/` kopieren, in `server.properties` `hardcore=true` setzen.
+
+## Echten Server aktualisieren
+
+Gilt für jedes Update, besonders wenn sich `ChapelDesign.VERSION` erhöht hat. Dann baut das Plugin beim ersten Start die Kapelle einmal neu und zieht Wegweiser und Kreuze um (ADR 0001). Die Spielwelt ist nicht wiederherstellbar: ohne Sicherung nicht starten.
+
+1. Auf `main` bauen: `gradlew test smokeTest build`. Alles muss grün sein.
+2. Den Server mit `stop` anhalten und warten, bis der Prozess beendet ist.
+3. Sichern: den Weltordner (`world`, `world_nether`, `world_the_end`) und `plugins/Hardcore/data.yml`, z. B. als datiertes Zip neben dem Serverordner.
+4. Zum Vergleich notieren: die Zahl der Einträge unter `cemetery` in `data.yml` (das sind die Kreuze) und, wenn bekannt, wie viele Item Frames an der Altarwand einen Wegweiser tragen.
+5. Das alte Jar in `plugins/` löschen und das neue aus `build/libs/` hineinlegen. Es darf nur ein `minecraft-hardcore-*.jar` dort liegen.
+6. Den Server starten und `logs/latest.log` prüfen:
+   - Kein ERROR und keine Exception aus `de.laurensrinke.hardcore`.
+   - Bei neuer Bauversion steht dort genau eine Zeile `Kapelle neu gebaut: Version <alt> -> Version <neu> bei x, y, z (alter Ort|neuer Ort), <n> Wegweiser und <m> Kreuze umgezogen.` Die Zahlen müssen zu Schritt 4 passen. „neuer Ort“ heißt, dass am alten Ort ein Grab im Bauraum lag; dann ist der alte Ort freigeräumt.
+7. Im Spiel nachsehen (oder den Nutzer bitten): Wegweiser an der Altarwand, rotes X auf den Schatzkarten, Kreuze mit Skin und Schild auf dem Friedhof. Siehe auch die Kapellen-Punkte der Handprüfung unten.
+8. Ein zweiter Neustart darf keine Zeile „Kapelle neu gebaut“ mehr erzeugen.
+
+Fehlt etwas oder stimmen die Zahlen nicht: Server stoppen, Weltordner und `data.yml` aus der Sicherung zurückspielen, das alte Jar wieder einsetzen und den Fehler als Issue aufnehmen.
 
 ## Handprüfung auf dem Testserver
 
