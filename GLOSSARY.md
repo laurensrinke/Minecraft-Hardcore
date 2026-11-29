@@ -45,7 +45,10 @@ _Avoid_: Explorer Map
 Ein Lodestone Compass, der auf ein Grab im Nether oder in The End zeigt.
 
 **Friedhof**:
-Die Grabreihen vor der Kapelle. Hierher zieht das Kreuz eines Toten, sobald er wiederbelebt wurde.
+Die Grabreihen vor der Kapelle innerhalb der Friedhofsmauer; ist sie voll, kommen weitere Reihen davor neben den Weg. Hierher zieht das Kreuz eines Toten, sobald er wiederbelebt wurde.
+
+**Friedhofsmauer**:
+Die verfallene Mauer mit zerbrochenem Torbogen um die Kapelle und die ersten Grabreihen des Friedhofs.
 
 ## Welt
 
