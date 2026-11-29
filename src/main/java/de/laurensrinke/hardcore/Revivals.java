@@ -67,8 +67,9 @@ class Revivals implements Listener {
         return null;
     }
 
-    /** Kreuz, Player Head and name tag go; the Grabkiste stays. Ticket #8 moves the Kreuz to the Friedhof here instead. */
+    /** Kreuz, Player Head and name tag go; the Grabkiste stays. The Kreuz moves to the Friedhof. */
     private void removeCross(Grave grave) {
+        plugin.cemetery().bury(grave, plugin.data().getLong(KEY + "." + grave.owner() + ".day"));
         grave.cross().forEach(b -> b.setType(Material.AIR));
         grave.head().setType(Material.AIR);
         var tag = Bukkit.getEntity(grave.nameTag());
