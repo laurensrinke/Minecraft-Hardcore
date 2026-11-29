@@ -1,6 +1,7 @@
 package de.laurensrinke.hardcore;
 
 import net.kyori.adventure.text.Component;
+import org.bukkit.GameMode;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -23,6 +24,8 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration data;
     /** UUIDs of Tote. Read by the async pre-login thread, hence concurrent. */
     private Set<UUID> dead;
+    private WorldEnd worldEnd;
+    private Graves graves;
     private Chapel chapel;
 
     @Override
@@ -32,16 +35,44 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         dead = ConcurrentHashMap.newKeySet();
         data.getStringList("dead").forEach(id -> dead.add(UUID.fromString(id)));
         getServer().getPluginManager().registerEvents(this, this);
+        worldEnd = new WorldEnd(this);
+        getServer().getPluginManager().registerEvents(worldEnd, this);
+        graves = new Graves(this);
+        getServer().getPluginManager().registerEvents(graves, this);
+        getServer().getPluginManager().registerEvents(new Revivals(this), this);
         var protection = new ProtectedArea();
         getServer().getPluginManager().registerEvents(protection, this);
         chapel = Chapel.loadOrBuild(this, protection);
     }
 
-    /** data.yml; each feature keeps its own top-level key. Call saveData() after a change. */
-    YamlConfiguration data() { return data; }
+    YamlConfiguration data() {
+        return data;
+    }
 
-    public Chapel chapel() { return chapel; }
+    boolean isDead(UUID id) {
+        return dead.contains(id);
+    }
 
+    /** The Tote becomes a Lebender again (may log in). Saves data.yml. */
+    void revive(UUID id) {
+        dead.remove(id);
+        saveData();
+    }
+
+    public WorldEnd worldEnd() {
+        return worldEnd;
+    }
+
+    Graves graves() {
+        return graves;
+    }
+
+    /** The overworld's Kapelle; null only in tests without a world. */
+    public Chapel chapel() {
+        return chapel;
+    }
+
+    /** Writes data.yml. Callers set their own top-level key in {@link #data()} first. */
     void saveData() {
         data.set("dead", dead.stream().map(UUID::toString).sorted().toList());
         try {
@@ -57,12 +88,15 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         dead.add(player.getUniqueId());
         saveData();
         // Kick one tick later: kicking inside the death event interrupts vanilla's death handling.
-        getServer().getScheduler().runTask(this, () -> player.kick(DEAD_MESSAGE));
+        getServer().getScheduler().runTask(this, () -> {
+            if (worldEnd.hasEnded()) player.setGameMode(GameMode.SPECTATOR);
+            else player.kick(DEAD_MESSAGE);
+        });
     }
 
     @EventHandler
     public void onPreLogin(AsyncPlayerPreLoginEvent event) {
-        if (dead.contains(event.getUniqueId())) {
+        if (dead.contains(event.getUniqueId()) && !worldEnd.hasEnded()) {
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, DEAD_MESSAGE);
         }
     }

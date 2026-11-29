@@ -165,6 +165,22 @@ class ChapelTest {
         assertFalse(outsideEvent.isCancelled(), "outside is not protected");
     }
 
+    @Test
+    void graveOfSomeoneDyingInTheCemeteryLandsOutsideChapelAndCemetery() {
+        server.addPlayer().disconnect(); // a second Lebender, so the death does not end the world
+        PlayerMock player = server.addPlayer();
+        Location plot = plugin.chapel().plots().getFirst();
+        player.teleport(plot.clone().add(.5, 0, .5));
+
+        player.setHealth(0);
+
+        var grave = plugin.graves().all().getLast();
+        Block cross = world.getBlockAt(grave.x(), grave.y(), grave.z());
+        assertEquals(Material.OBSIDIAN, cross.getType());
+        assertFalse(plugin.chapel().contains(cross), "grave at " + cross.getLocation());
+        assertEquals(Material.AIR, plot.getBlock().getType(), "plot stays free");
+    }
+
     private void assertCancelled(Event event) {
         call(event);
         assertTrue(((Cancellable) event).isCancelled(), event.getEventName());

@@ -38,6 +38,8 @@ class DeadPlayerTest {
                 if (e.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) disconnectMessage = e.kickMessage();
             }
         }, MockBukkit.createMockPlugin());
+        // An offline Lebender keeps the world alive, so these deaths are not the Weltende.
+        server.addPlayer().disconnect();
     }
 
     @AfterEach

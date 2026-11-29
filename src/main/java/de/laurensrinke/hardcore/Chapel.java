@@ -45,6 +45,9 @@ public final class Chapel {
 
     private final World world;
     private final ConfigurationSection data;
+    /** area() for this many plots; the grave search asks contains() for thousands of blocks. */
+    private BoundingBox area;
+    private int areaPlots = -1;
 
     private Chapel(World world, ConfigurationSection data) {
         this.world = world;
@@ -57,8 +60,13 @@ public final class Chapel {
         World world = plugin.getServer().getWorlds().getFirst();
         ConfigurationSection data = plugin.data().getConfigurationSection("chapel");
         if (data == null || !world.getUID().toString().equals(data.getString("world"))) {
+            Block site = findSite(world, new Random());
+            if (site == null) {
+                plugin.getLogger().warning("Kein Boden für die Kapelle im Umkreis gefunden; nächster Versuch beim nächsten Start.");
+                return null;
+            }
             data = plugin.data().createSection("chapel");
-            build(plugin, world, data);
+            build(plugin, site, data);
             plugin.saveData();
         }
         Chapel chapel = new Chapel(world, data);
@@ -89,6 +97,13 @@ public final class Chapel {
         return box;
     }
 
+    /** Inside {@link #area()}: part of chapel or Friedhof, or the ground and sky over them. */
+    public boolean contains(Block block) {
+        int plots = data.getList("plots", List.of()).size();
+        if (plots != areaPlots) { area = area(); areaPlots = plots; }
+        return block.getWorld().equals(world) && area.contains(block.getX() + .5, block.getY() + .5, block.getZ() + .5);
+    }
+
     private Location location(Vector v) { return v.toLocation(world); }
 
     @SuppressWarnings("unchecked")
@@ -96,8 +111,8 @@ public final class Chapel {
         return ((List<Vector>) data.getList(key, List.of())).stream().map(this::location).toList();
     }
 
-    private static void build(HardcorePlugin plugin, World world, ConfigurationSection data) {
-        Block ground = findSite(plugin, world, new Random());
+    private static void build(HardcorePlugin plugin, Block ground, ConfigurationSection data) {
+        World world = ground.getWorld();
         Vector origin = ground.getLocation().toVector();
         var design = new ChapelDesign();
         for (int x = ChapelDesign.MIN.x(); x <= ChapelDesign.MAX.x(); x++)
@@ -141,8 +156,8 @@ public final class Chapel {
         return origin.clone().add(new Vector(p.x(), p.y(), p.z()));
     }
 
-    /** A random spot on open ground within RADIUS of the world spawn, in a Wald or Jungle if one is found. */
-    private static Block findSite(HardcorePlugin plugin, World world, Random random) {
+    /** A random spot on open ground within RADIUS of the world spawn, in a Wald or Jungle if one is found; null without any open ground. */
+    private static Block findSite(World world, Random random) {
         Location spawn = world.getSpawnLocation();
         Block fallback = null;
         for (int i = 0; i < ATTEMPTS; i++) {
@@ -154,7 +169,7 @@ public final class Chapel {
             if (WOODS.contains(top.getBiome())) return top;
             if (fallback == null) fallback = top;
         }
-        plugin.getLogger().warning("Kein Wald oder Jungle für die Kapelle gefunden, sie steht woanders.");
-        return fallback != null ? fallback : world.getHighestBlockAt(spawn);
+        return fallback; // shortcut: no forest hit in ATTEMPTS tries -> any open ground; raise ATTEMPTS if that happens on real maps
+
     }
 }
