@@ -165,7 +165,7 @@ public final class Chapel {
         try {
             return plugin.getServer().createBlockData(type);
         } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Kapelle: " + e.getMessage());
+            plugin.getLogger().warning("Kapelle: unbekannter Block-State, nutze den nackten Block: " + e.getMessage());
             return plugin.getServer().createBlockData(type.replaceAll("\\[.*", ""));
         }
     }

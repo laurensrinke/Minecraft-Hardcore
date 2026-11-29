@@ -7,6 +7,7 @@ Begriffe: [GLOSSARY.md](../GLOSSARY.md). Bauen und Testserver: [README.md](../RE
 - Paper 26.3, `paper-api:26.3.build.200-stable` ist gepinnt: genau der Build, gegen den MockBukkit gebaut ist. Neuere Builds werfen `InternalDataLoadException ... version mismatch`. Paper und MockBukkit nur gemeinsam anheben.
 - MockBukkit `mockbukkit-v26.3:4.126.1`, JUnit 6. Java 25 kommt über die Gradle-Toolchain (foojay, nach `~/.gradle/jdks`).
 - `plugin.yml`, kein `paper-plugin.yml`.
+- `gradlew smokeTest` startet echtes Paper und prüft das Log (README, „Lokaler Testserver“). Nach Änderungen an Kapelle, Start oder Persistenz laufen lassen.
 - Testergebnisse knapp: `grep -E 'testcase|failure message|skipped message' build/test-results/test/*.xml`
 
 ## Aufbau
@@ -63,7 +64,7 @@ Abhängigkeiten, die man leicht übersieht:
 - `BlockMock.getLocation()` gibt das interne Objekt zurück, und `.add()` verschiebt den Block. Immer `clone()` oder `new Location(...)`.
 - Chest-Inhalt über `((Chest) block.getState()).getBlockInventory()` schreiben, danach kein `update()`, sonst wird der Inhalt zurückgesetzt (auch auf Paper). Skull: erst Owner + `update()`, dann die Rotation per `setBlockData`.
 - Tags wie `Tag.DIRT` und `Tag.LEAVES` sind leer, daher eigene Material-Sets.
-- `createBlockData` kennt manche States nicht (iron_bars east/north, iron_chain axis, soul_lantern hanging). `Chapel.blockData` fällt dann auf den nackten Block zurück und loggt eine Warnung; auf echtem Paper darf diese Warnung nicht erscheinen.
+- `createBlockData` kennt manche States nicht (iron_bars east/north, iron_chain axis, soul_lantern hanging). `Chapel.blockData` fällt dann auf den nackten Block zurück und loggt „Kapelle: unbekannter Block-State“; auf echtem Paper lässt `gradlew smokeTest` diese Warnung scheitern. Den Text nur zusammen mit dem Muster in `build.gradle.kts` ändern.
 - `ItemStack.clone()` (auch in `ItemFrame.setItem`) verliert Data Components wie MAP_DECORATIONS; Meta bleibt. `setData` nach `editMeta` aufrufen, nicht davor.
 - `HangingBreakByEntityEvent` braucht eine `DamageSource`: `DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(p).build()`.
 - `player.assertSoundHeard(Sound)` hört auch `world.playSound`. `ItemStack.subtract()` auf dem Live-Stack aus `getInventory().getItem(slot)` wirkt.

@@ -17,15 +17,18 @@ Bei jedem Push und Pull Request führt GitHub Actions `gradlew test` aus ([.gith
 
 ## Lokaler Testserver
 
+Beide Tasks laufen im festen Run-Verzeichnis `~/.minecraft-hardcore-run` im Benutzerordner, außerhalb des Repos. Alle Worktrees teilen sich so die EULA-Zustimmung und den Server.
+
+**Einmalig einrichten:** Lies die [Minecraft-EULA](https://aka.ms/MinecraftEULA) und lege `~/.minecraft-hardcore-run/eula.txt` mit der Zeile `eula=true` an. Das bestätigt nur der Nutzer selbst, nie ein Agent. Ohne die Zustimmung bricht `smokeTest` mit einem Hinweis ab. `runServer` bricht beim ersten Start ab und legt die Datei mit `eula=false` an.
+
 ```
-gradlew runServer
+gradlew runServer   # Paper 26.3 mit dem Plugin starten, zum Spielen
+gradlew smokeTest   # Paper starten, auf „Done“ warten, stoppen, Log prüfen
 ```
 
-Lädt Paper 26.3 nach `run/`, legt beim ersten Start `run/server.properties` mit `hardcore=true` an und startet den Server mit dem Plugin.
+`runServer` legt beim ersten Start `server.properties` mit `hardcore=true` an. Danach mit dem Minecraft-Client (Version 26.3) auf `localhost` verbinden. Welt zurücksetzen: Server stoppen (`stop`), im Run-Verzeichnis `world*` und `plugins/Hardcore/` löschen.
 
-Beim allerersten Start bricht Paper ab und legt `run/eula.txt` an: dort `eula=true` setzen (Zustimmung zur [Minecraft-EULA](https://aka.ms/MinecraftEULA)) und `gradlew runServer` erneut starten. Danach mit dem Minecraft-Client (Version 26.3) auf `localhost` verbinden.
-
-Welt zurücksetzen: Server stoppen (`stop`), `run/world*` und `run/plugins/Hardcore/` löschen.
+`smokeTest` startet Paper mit `hardcore=true` und dem frisch gebauten Plugin in einer neuen Welt unter `smoke/`, die `runServer`-Welt bleibt unberührt. Er stoppt den Server nach „Done“ per RCON; kommt „Done“ nicht binnen 10 Minuten, beendet der Task-Timeout ihn hart. Er scheitert und nennt die Zeilen, wenn `logs/latest.log` ein ERROR, eine Exception aus `de.laurensrinke.hardcore` oder die Block-State-Warnung der Kapelle zeigt. Nicht in der CI, weil dort niemand die EULA bestätigt. Im Run-Verzeichnis läuft immer nur ein Server: kein `smokeTest` neben `runServer` oder einem zweiten `smokeTest` (z. B. aus einem anderen Worktree), weil sich beide `logs/` teilen.
 
 Für einen echten Server: das Jar aus `build/libs/` nach `plugins/` kopieren, in `server.properties` `hardcore=true` setzen.
 
@@ -34,7 +37,6 @@ Für einen echten Server: das Jar aus `build/libs/` nach `plugins/` kopieren, in
 Diese Punkte kann MockBukkit nicht prüfen (Spec #9, Testing Decisions). Am besten mit zwei Accounts spielen, damit einer wiederbeleben kann.
 
 ### Grundgerüst und Weltende
-- [ ] Plugin lädt beim Start von `gradlew runServer` ohne Fehler im Log
 - [ ] Wer stirbt, wird sofort mit „Du bist tot. Warte auf Wiederbelebung.“ getrennt, und ein neuer Login wird abgelehnt, auch nach einem Server-Neustart
 - [ ] Wer schon einmal gejoint ist und lebt, zählt nach einem Neustart weiter als Lebender (kein Weltende, solange einer offline lebt)
 - [ ] Stirbt der letzte Lebende: alle sehen „Die Welt ist gefallen“, und was er auf dem Hardcore-Todesscreen sieht, ist in Ordnung
