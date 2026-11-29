@@ -27,8 +27,10 @@ import org.mockbukkit.mockbukkit.world.WorldMock;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,6 +81,82 @@ class ChapelTest {
         assertEquals(Material.SOUL_LANTERN, at(8, 13, 7).getType(), "pinnacle on a flying buttress");
     }
 
+    /** South wall at z=52 with the gate at x -4..4, side walls at x = +-17, north wall at z=-6. */
+    @Test
+    void crumblingCemeteryWallWithBrokenGateAndAPathToTheChapel() {
+        Set<Integer> heights = new HashSet<>();
+        Set<Material> stones = new HashSet<>();
+        int lanterns = 0, collapsed = 0;
+        for (int z = -5; z <= 51; z++)
+            for (int x : new int[]{-17, 17}) {
+                int h = 0;
+                while (isMasonry(at(x, h + 1, z))) h++;
+                heights.add(h);
+                if (h <= 1) collapsed++;
+                for (int y = 1; y <= h; y++) stones.add(at(x, y, z).getType());
+                if (at(x, h + 1, z).getType() == Material.SOUL_LANTERN) lanterns++;
+            }
+        assertTrue(heights.size() >= 4, "different heights: " + heights);
+        assertTrue(collapsed >= 3, "partly collapsed");
+        assertTrue(stones.size() >= 8, "many kinds of stone: " + stones);
+        assertTrue(stones.contains(Material.MOSSY_STONE_BRICKS), "moss: " + stones);
+        assertTrue(lanterns >= 1, "soul lanterns on some pillars");
+        int north = 0;
+        for (int x = -16; x <= 16; x++) if (isMasonry(at(x, 1, -6))) north++;
+        assertTrue(north >= 15, "north wall");
+        int gravestones = 0;
+        for (int x = -16; x <= 16; x++) for (int z = -5; z <= 51; z++) if (Math.abs(x) >= 13 && at(x, 1, z).getType().name().endsWith("_WALL")) gravestones++;
+        assertTrue(gravestones >= 4, "old nameless gravestones inside the wall");
+
+        for (int y = 1; y <= 8; y++) assertTrue(isMasonry(at(-4, y, 52)), "left half of the gate stands, y " + y);
+        assertEquals(Material.CHISELED_STONE_BRICKS, at(0, 10, 52).getType(), "keystone");
+        assertEquals(Material.SOUL_LANTERN, at(0, 7, 52).getType(), "soul lantern under the keystone");
+        for (int y = 7; y <= 10; y++) assertEquals(Material.AIR, at(2, y, 52).getType(), "right half of the arch is gone, y " + y);
+        int rubble = 0;
+        for (int x = 1; x <= 5; x++) for (int z = 53; z <= 58; z++) if (at(x, 1, z).getType().isSolid()) rubble++;
+        assertTrue(rubble >= 2, "the right half lies in the grass");
+
+        var paving = Set.of(Material.DIRT_PATH, Material.COARSE_DIRT, Material.MOSSY_COBBLESTONE, Material.GRAVEL);
+        Set<Material> seen = new HashSet<>();
+        for (int z = 29; z <= 58; z++) { // from the steps in front of the portal
+            assertTrue(paving.contains(at(0, 0, z).getType()), "path at z " + z + ": " + at(0, 0, z).getType());
+            seen.add(at(0, 0, z).getType());
+            assertFalse(at(0, 1, z).getType().isSolid(), "nothing in the way at z " + z);
+        }
+        assertEquals(paving, seen, "mixed paving");
+    }
+
+    @Test
+    void overgrownTheSameWayOnEveryBuild() {
+        Map<String, String> first = builtBlocks();
+        var kinds = new HashSet<Material>();
+        first.values().forEach(b -> kinds.add(Material.matchMaterial(b.replaceAll("\\[.*", ""))));
+        for (Material m : List.of(Material.VINE, Material.MOSS_CARPET, Material.SHORT_GRASS, Material.FERN, Material.LEAF_LITTER,
+                Material.FIREFLY_BUSH, Material.BROWN_MUSHROOM, Material.LILY_OF_THE_VALLEY))
+            assertTrue(kinds.contains(m), m + " grows somewhere");
+        assertTrue(kinds.contains(Material.AZALEA_LEAVES) || kinds.contains(Material.FLOWERING_AZALEA_LEAVES), "azalea leaves on wall tops");
+
+        MockBukkit.unmock(); // a second server with a fresh world builds the same chapel
+        setUp();
+
+        assertEquals(first, builtBlocks());
+    }
+
+    /** Block data of the whole build space, relative to the origin. */
+    private Map<String, String> builtBlocks() {
+        Map<String, String> blocks = new HashMap<>();
+        for (int x = ChapelDesign.MIN.x(); x <= ChapelDesign.MAX.x(); x++)
+            for (int y = 0; y <= ChapelDesign.MAX.y(); y++)
+                for (int z = ChapelDesign.MIN.z(); z <= ChapelDesign.MAX.z(); z++)
+                    if (!at(x, y, z).isEmpty()) blocks.put(x + "," + y + "," + z, at(x, y, z).getBlockData().getAsString());
+        return blocks;
+    }
+
+    private static boolean isMasonry(Block b) {
+        String n = b.getType().name();
+        return b.getType().isSolid() && !n.endsWith("_WALL") && !n.endsWith("LANTERN");
+    }
+
     @Test
     void altarWallHasFreeSlotsForSeveralItemFrames() {
         var chapel = plugin.chapel();
@@ -92,13 +170,16 @@ class ChapelTest {
     }
 
     @Test
-    void cemeteryHasFreePlotsInRowsInFrontOfTheChapel() {
+    void cemeteryHas24FreePlotsIn6RowsInsideTheWallLeftAndRightOfThePath() {
         var chapel = plugin.chapel();
         var plots = chapel.plots();
-        assertTrue(plots.size() >= 12);
-        assertTrue(plots.stream().map(Location::getBlockZ).distinct().count() >= 3, "several rows");
+        Location o = chapel.origin();
+        assertEquals(24, plots.size());
+        assertEquals(6, plots.stream().map(Location::getBlockZ).distinct().count(), "6 rows");
         for (Location plot : plots) {
-            assertTrue(plot.getBlockZ() > chapel.origin().getBlockZ() + 28, "south of tower and portal: " + plot);
+            assertTrue(plot.getBlockZ() > o.getBlockZ() + 28, "south of tower and portal: " + plot);
+            assertTrue(plot.getBlockZ() + 1 < o.getBlockZ() + 52 && Math.abs(plot.getBlockX() - o.getBlockX()) + 1 < 17, "inside the wall: " + plot);
+            assertTrue(Math.abs(plot.getBlockX() - o.getBlockX()) - 1 > 1, "beside the path: " + plot);
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = 0; dy <= 3; dy++)
                     assertEquals(Material.AIR, plot.getBlock().getRelative(dx, dy, 0).getType(), "room for a cross at " + plot);
@@ -140,7 +221,7 @@ class ChapelTest {
 
         assertEquals(origin, plugin.chapel().origin());
         assertEquals(Material.AIR, at(0, 1, 3).getType(), "not rebuilt");
-        assertEquals(12, plugin.chapel().plots().size());
+        assertEquals(24, plugin.chapel().plots().size());
     }
 
     @Test
@@ -156,6 +237,28 @@ class ChapelTest {
         assertEquals(wallType, wall.getType());
         assertEquals(groundType, plotGround.getType());
         assertEquals(Material.AIR, plugin.chapel().plots().getFirst().getBlock().getType());
+    }
+
+    @Test
+    void wallGateAndPathAreProtectedLikeTheChapel() {
+        PlayerMock player = server.addPlayer();
+        Block gate = at(-4, 3, 52), keystone = at(0, 10, 52), path = at(0, 0, 57), wall = at(17, 1, 20);
+        wall.setType(Material.STONE_BRICKS); // wherever the wall has collapsed: the spot is still protected
+        var enderman = world.spawnEntity(gate.getLocation(), EntityType.ENDERMAN);
+        for (Block b : List.of(gate, keystone, path, wall)) {
+            Material type = b.getType();
+            player.simulateBlockBreak(b);
+            assertEquals(type, b.getType(), "not broken: " + b);
+            assertCancelled(new EntityChangeBlockEvent(enderman, b, Material.AIR.createBlockData()));
+            assertCancelled(new BlockPistonExtendEvent(b.getRelative(BlockFace.EAST, 2), List.of(b.getRelative(BlockFace.EAST)), BlockFace.WEST));
+            assertCancelled(new BlockBurnEvent(b, null));
+            assertCancelled(new BlockFromToEvent(b.getRelative(BlockFace.UP, 2), b.getRelative(BlockFace.UP)));
+        }
+        player.simulateBlockPlace(Material.DIRT, path.getRelative(BlockFace.UP).getLocation());
+        assertNotEquals(Material.DIRT, path.getRelative(BlockFace.UP).getType(), "nothing placed on the path");
+        var blocks = new ArrayList<>(List.of(gate, keystone, path, wall));
+        call(new EntityExplodeEvent(world.spawnEntity(gate.getLocation(), EntityType.CREEPER), gate.getLocation(), blocks, 1, ExplosionResult.DESTROY));
+        assertEquals(List.of(), blocks, "explosions leave them alone");
     }
 
     @Test

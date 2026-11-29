@@ -23,12 +23,16 @@ public class ChapelPreview {
     /** Marks where a future cross stands: drawn as an outline only. */
     static final Color GHOST = new Color(0xdfe6ea);
     static final ChapelDesign design = new ChapelDesign();
+    /** Small plants: drawn as a little tuft, not a cube. */
+    static final Set<String> PLANTS = Set.of("short_grass", "tall_grass", "fern", "large_fern", "bush", "firefly_bush", "lily_of_the_valley",
+            "azure_bluet", "oxeye_daisy", "cornflower", "allium", "brown_mushroom", "red_mushroom");
 
     public static void main(String[] args) throws Exception {
         File out = new File(args.length > 0 ? args[0] : "tmp/preview");
         out.mkdirs();
         Map<Pos, String> world = withSurroundings(design.blocks());
-        save(iso(world, false, false, b -> true, "Kapelle von Südosten", "Westturm mit Portal, davor der Friedhof (12 Grabplätze)"),
+        save(iso(world, false, false, b -> true, "Kapelle von Südosten",
+                        "Westturm mit Portal, Friedhof (24 Grabplätze) in der verfallenen Mauer, zerbrochener Torbogen, Weg, Bewuchs"),
                 new File(out, "1-kapelle-suedost.png"));
         save(iso(world, true, false, b -> true, "Kapelle von Nordwesten", "Polygonchor, Strebebögen mit Fialen und Soul Lanterns"),
                 new File(out, "2-kapelle-nordwest.png"));
@@ -46,7 +50,7 @@ public class ChapelPreview {
                 w.put(new Pos(x, 0, z), Math.floorMod(ChapelDesign.hash(x, 0, z), 4) == 0 ? "minecraft:podzol" : "minecraft:grass_block");
         w.putAll(blocks);
         // Only to the sides of both views (extreme x - z), so no tree hides the chapel.
-        int[][] trees = {{18, -6}, {19, 2}, {17, -2}, {-18, 36}, {-17, 41}, {-19, 30}};
+        int[][] trees = {{23, -6}, {24, 4}, {22, -1}, {-23, 40}, {-22, 48}, {-24, 30}};
         for (int[] t : trees) {
             for (int y = 1; y <= 5; y++) w.put(new Pos(t[0], y, t[1]), "minecraft:dark_oak_log");
             for (int dx = -2; dx <= 2; dx++)
@@ -218,6 +222,17 @@ public class ChapelPreview {
         if (id.endsWith("_stained_glass")) return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, .85f));
         if (id.endsWith("cobweb")) return List.of(new Box(x + .05, y + .05, z + .05, x + .95, y + .95, z + .95, c, .38f));
         if (id.endsWith("_leaves")) return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, .92f));
+        if (id.endsWith("moss_carpet") || id.endsWith("leaf_litter")) return List.of(new Box(x, y, z, x + 1, y + .07, z + 1, c, 1));
+        if (id.endsWith(":vine")) {
+            String side = st.keySet().stream().filter(k -> "true".equals(st.get(k))).findFirst().orElse("north");
+            return List.of(switch (side) {
+                case "west" -> new Box(x, y, z, x + .07, y + 1, z + 1, c, .95f);
+                case "east" -> new Box(x + .93, y, z, x + 1, y + 1, z + 1, c, .95f);
+                case "south" -> new Box(x, y, z + .93, x + 1, y + 1, z + 1, c, .95f);
+                default -> new Box(x, y, z, x + 1, y + 1, z + .07, c, .95f);
+            });
+        }
+        if (PLANTS.contains(id.replace("minecraft:", ""))) return List.of(new Box(x + .25, y, z + .25, x + .75, y + .7, z + .75, c, .95f));
         return List.of(new Box(x, y, z, x + 1, y + 1, z + 1, c, 1));
     }
 
@@ -266,6 +281,29 @@ public class ChapelPreview {
             case "dark_oak_stairs" -> 0x47301a;
             case "dark_oak_log" -> 0x3c2c1c;
             case "dark_oak_leaves" -> 0x2f4a1c;
+            case "andesite" -> 0x8a8a8c;
+            case "stone" -> 0x7d7d7d;
+            case "cobblestone", "cobblestone_wall" -> 0x6f6f6f;
+            case "cracked_stone_bricks" -> 0x747474;
+            case "mossy_stone_bricks", "mossy_stone_brick_slab", "mossy_stone_brick_wall" -> 0x69745a;
+            case "mossy_cobblestone_stairs", "mossy_cobblestone_wall" -> 0x5f6e4f;
+            case "tuff", "tuff_bricks" -> 0x6a6b63;
+            case "moss_block", "moss_carpet" -> 0x5a7a2c;
+            case "vine" -> 0x3f6b22;
+            case "azalea_leaves" -> 0x5d7d2e;
+            case "flowering_azalea_leaves" -> 0x7a7d4a;
+            case "short_grass", "tall_grass" -> 0x6b9142;
+            case "fern", "large_fern" -> 0x547d36;
+            case "bush" -> 0x4f7a30;
+            case "firefly_bush" -> 0xb8c35a;
+            case "leaf_litter" -> 0x8a6a35;
+            case "lily_of_the_valley" -> 0xeeeeea;
+            case "azure_bluet" -> 0xdfe6f2;
+            case "oxeye_daisy" -> 0xf2efd8;
+            case "cornflower" -> 0x4a6fd6;
+            case "allium" -> 0xb46fd8;
+            case "brown_mushroom" -> 0x977257;
+            case "red_mushroom" -> 0xc23b30;
             case "cobweb" -> 0xe8e8e8;
             default -> throw new IllegalArgumentException("No preview colour for " + id);
         };
@@ -293,7 +331,8 @@ public class ChapelPreview {
                 String block = null;
                 for (int y = 2; y >= 0 && block == null; y--) {
                     String s = b.get(new Pos(x + minX, y, z + minZ));
-                    if (s != null && !s.contains("cobweb") && !s.contains("candle") && !s.contains("skull")) block = s;
+                    if (s != null && !s.contains("cobweb") && !s.contains("candle") && !s.contains("skull") && !s.contains("carpet")
+                            && !s.contains("leaf_litter") && !s.contains("vine") && !PLANTS.contains(s.replaceAll("\\[.*", "").replace("minecraft:", ""))) block = s;
                 }
                 boolean wall = b.containsKey(new Pos(x + minX, 2, z + minZ)) && b.containsKey(new Pos(x + minX, 3, z + minZ))
                         && !b.get(new Pos(x + minX, 2, z + minZ)).contains("_wall");
@@ -330,9 +369,12 @@ public class ChapelPreview {
                 {"Item Frames", "14 Plätze an der Altarwand, 2 Reihen à 7 (gold markiert: untere Reihe)"},
                 {"Schiff", "11 breit, 10 hoch, Spitzbogenfenster in Soul-Blau, Strebebögen mit Fialen"},
                 {"Westturm", "unten 7 × 7, oben achteckig mit Glocke, Helm mit Maßwerk, 45 Blöcke hoch"},
-                {"Friedhof", "3 Reihen à 4 Grabplätze (nummeriert); wächst nach Süden"},
+                {"Friedhof", "6 Reihen à 4 Grabplätze (nummeriert) in der Mauer; weitere Reihen draußen neben dem Weg"},
+                {"Friedhofsmauer", "verfallen, unterschiedlich hoch, Soul Lanterns auf Pfeilern, alte Grabsteine innen"},
+                {"Torbogen", "im Süden; linke Hälfte und Schlussstein stehen, die rechte liegt im Gras"},
+                {"Weg", "vom Portal durchs Tor bis einige Blöcke vor die Mauer"},
                 {"Unzerstörbar", "der ganze Bauraum, vom Grund bis zum Himmel"},
-                {"Größe", "27 × 46 Blöcke inkl. Friedhof"},
+                {"Größe", cols + " × " + rows + " Blöcke inkl. Mauer und Weg"},
         };
         for (String[] l : legend) {
             g.setColor(TEXT);

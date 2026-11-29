@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ChapelRebuildTest {
     /** Where the old chapel stands: plains, far from the forest where the plugin would build a new one. */
     private static final Location OLD = new Location(null, 0, 64, 0);
-    private static final int CROSSES = 13; // one more than the 12 plots of the first rows
+    private static final int CROSSES = 25; // one more than the 24 plots inside the new wall
 
     private ServerMock server;
     private ChapelTest.HalfForest world;
@@ -69,10 +69,10 @@ class ChapelRebuildTest {
 
     private Block old(int x, int y, int z) { return OLD.getBlock().getRelative(x, y, z); }
 
-    /** Plots of the first chapel: 3 rows of 4 at z 27, 30, 33 plus one added row at z 36. */
+    /** Plots of the first chapel: 3 rows of 4 at z 27, 30, 33 plus four added rows up to z 45. */
     private List<Location> oldPlots() {
         var plots = new ArrayList<Location>();
-        for (int z = 27; z <= 36; z += 3) for (int x : new int[]{-8, -4, 4, 8}) plots.add(old(x, 1, z).getLocation().clone());
+        for (int z = 27; z <= 45; z += 3) for (int x : new int[]{-8, -4, 4, 8}) plots.add(old(x, 1, z).getLocation().clone());
         return plots;
     }
 
@@ -191,7 +191,7 @@ class ChapelRebuildTest {
         var entries = plugin.data().getMapList("cemetery");
         assertEquals(CROSSES, entries.size());
         var plots = chapel.plots();
-        assertEquals(16, plots.size(), "a row was added for the 13th cross");
+        assertEquals(28, plots.size(), "a row was added for the 25th cross");
         for (int i = 0; i < CROSSES; i++) {
             Location plot = plots.get(i);
             var e = entries.get(i);
@@ -216,13 +216,57 @@ class ChapelRebuildTest {
         assertEquals(revivals, plugin.data().get("revivals"));
         var grave = plugin.graves().all().getFirst();
         assertEquals(Material.OBSIDIAN, world.getBlockAt(grave.x(), grave.y(), grave.z()).getType(), "the Grab in the world stays");
-        assertTrue(log.stream().anyMatch(l -> l.contains("Version 1") && l.contains("Version 2") && l.contains("0, 64, 0")
+        assertTrue(log.stream().anyMatch(l -> l.contains("Version 1 -> Version " + ChapelDesign.VERSION) && l.contains("0, 64, 0")
                 && l.contains("2 Wegweiser") && l.contains(CROSSES + " Kreuze")), log.toString());
 
         o.getRelative(0, 23, 22).setType(Material.AIR);
         restart();
         assertEquals(Material.AIR, o.getRelative(0, 23, 22).getType(), "a second restart does not build again");
         assertEquals(OLD, plugin.chapel().origin());
+    }
+
+    /** The chapel of #14 (version 2, no Friedhofsmauer yet) with a Wegweiser and a cross gets the current design once. */
+    @Test
+    void chapelOfVersion2IsRebuiltOnceWithWegweiserAndCrossesMoved() {
+        Location origin = plugin.chapel().origin();
+        PlayerMock reviver = server.addPlayer(), revived = server.addPlayer(), dead = server.addPlayer();
+        revived.teleport(origin.clone().add(.5, 1, -200.5));
+        revived.setHealth(0);
+        server.getScheduler().performOneTick();
+        reviver.getInventory().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
+        server.getPluginManager().callEvent(new org.bukkit.event.player.PlayerInteractEvent(reviver, org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK,
+                reviver.getInventory().getItemInMainHand(), plugin.graves().all().getLast().head(), BlockFace.UP, org.bukkit.inventory.EquipmentSlot.HAND));
+        dead.teleport(origin.clone().add(.5, 1, -300.5));
+        dead.setHealth(0);
+        server.getScheduler().performOneTick();
+        List<Material> wegweiser = framesItems();
+        long hanging = wegweiser.stream().filter(m -> m != Material.AIR).count();
+        assertTrue(wegweiser.contains(Material.FILLED_MAP), "the Wegweiser of the dead hangs: " + wegweiser);
+        Block altar = origin.getBlock().getRelative(0, 1, 3);
+        altar.setType(Material.AIR); // shows whether it was rebuilt
+        plugin.data().set("chapel.version", 2);
+        plugin.saveData();
+
+        restart();
+
+        assertEquals(origin, plugin.chapel().origin(), "rebuilt where it stood");
+        assertEquals(Material.CHISELED_STONE_BRICKS, altar.getType(), "rebuilt");
+        assertEquals(ChapelDesign.VERSION, plugin.data().getInt("chapel.version"));
+        assertEquals(wegweiser, framesItems(), "Wegweiser in the same slots");
+        Location plot = plugin.chapel().plots().getFirst();
+        var skull = (Skull) plot.getBlock().getRelative(0, 3, 0).getState();
+        assertEquals(revived.getUniqueId(), skull.getPlayerProfile().getId(), "the cross moved along");
+        assertEquals(1, plugin.data().getMapList("cemetery").size());
+        assertTrue(log.stream().anyMatch(l -> l.contains("Version 2 -> Version " + ChapelDesign.VERSION) && l.contains("alter Ort")
+                && l.contains(hanging + " Wegweiser") && l.contains("1 Kreuze")), log.toString());
+
+        altar.setType(Material.AIR);
+        restart();
+        assertEquals(Material.AIR, altar.getType(), "a second restart does not build again");
+    }
+
+    private List<Material> framesItems() {
+        return plugin.chapel().frameSlots().stream().map(this::frameAt).map(f -> f == null ? Material.AIR : f.getItem().getType()).toList();
     }
 
     @Test

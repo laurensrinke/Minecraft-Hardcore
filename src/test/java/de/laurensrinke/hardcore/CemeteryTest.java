@@ -112,6 +112,24 @@ class CemeteryTest {
     }
 
     @Test
+    void the25thCrossLiesInANewRowSouthOfTheWallBesideThePathAndIsProtectedAtOnce() {
+        Location o = plugin.chapel().origin();
+        for (int i = 0; i < 25; i++) dieAndBeRevived();
+
+        var plots = plugin.chapel().plots();
+        Location plot = plots.get(24);
+        assertCrossAt(plot);
+        assertTrue(plot.getBlockZ() > o.getBlockZ() + 52, "south of the wall: " + plot);
+        assertTrue(plots.subList(0, 24).stream().allMatch(p -> p.getBlockZ() < plot.getBlockZ()), "a new row");
+        assertTrue(Math.abs(plot.getBlockX() - o.getBlockX()) - 1 > 1, "not on the path: " + plot);
+
+        reviver.simulateBlockBreak(plot.getBlock().getRelative(0, 2, 0));
+        reviver.simulateBlockBreak(plot.getBlock().getRelative(BlockFace.SOUTH));
+        assertCrossAt(plot);
+        assertEquals(Material.DARK_OAK_SIGN, plot.getBlock().getRelative(BlockFace.SOUTH).getType());
+    }
+
+    @Test
     void fullCemeteryGrowsByARowWithoutTouchingChapelTreesOrGraves() {
         var chapel = plugin.chapel();
         Map<Location, Material> chapelBlocks = new HashMap<>();
@@ -124,7 +142,10 @@ class CemeteryTest {
                 }
         Location last = chapel.plots().getLast();
         Location firstOfLastRow = chapel.plots().get(chapel.plots().size() - ChapelDesign.PLOT_X.length);
-        Location blockedRow = firstOfLastRow.clone().add(chapel.rowStep()); // a grave sits where the next row would go
+        Location blockedRow = firstOfLastRow.clone().add(chapel.rowStep());
+        int designRows = 0; // rows south of the wall that are still in the build space: kept free by the design
+        for (; blockedRow.getZ() < chapel.area().getMaxZ() + 1; designRows++) blockedRow.add(chapel.rowStep());
+        // beyond them a grave sits where the next row would go
         Location treeRow = blockedRow.clone().add(chapel.rowStep());
         Block tree = treeRow.getBlock().getRelative(0, 1, 0); // in the way of a cross in the row after
         tree.setType(Material.OAK_LOG);
@@ -135,11 +156,11 @@ class CemeteryTest {
         UUID other = server.addPlayer().getUniqueId();
         die(other, blockedRow.clone().add(.5, 0, .5));
         Grave grave = plugin.graves().all().getLast();
-        int plotsBefore = chapel.plots().size();
+        int plotsBefore = chapel.plots().size() + designRows * ChapelDesign.PLOT_X.length;
 
         for (int i = 0; i <= plotsBefore; i++) dieAndBeRevived();
 
-        assertEquals(plotsBefore + ChapelDesign.PLOT_X.length, chapel.plots().size(), "one new row");
+        assertEquals(plotsBefore + ChapelDesign.PLOT_X.length, chapel.plots().size(), "one new row after the free ones");
         Location newPlot = chapel.plots().get(plotsBefore);
         assertEquals(freeRow, newPlot, "skips the row the grave is in and the one the tree is in");
         assertEquals(Material.OAK_LOG, tree.getType(), "tree untouched");
