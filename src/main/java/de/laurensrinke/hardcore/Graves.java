@@ -42,7 +42,10 @@ class Graves implements Listener {
         return graves.stream().filter(g -> g.isProtected(block)).findFirst().orElse(null);
     }
 
+    /** Forgets the Grab; its Lodestone goes with it (filled like the ground below), Kreuz and head are the caller's. */
     void remove(Grave grave) {
+        Block lodestone = grave.lodestone();
+        if (lodestone != null) lodestone.setType(lodestone.getRelative(BlockFace.DOWN).getType());
         graves.remove(grave);
         save();
     }
@@ -71,6 +74,7 @@ class Graves implements Listener {
                 facing(player.getLocation().getYaw()), day, nameTag.getUniqueId());
 
         grave.cross().forEach(b -> b.setType(Material.OBSIDIAN));
+        if (grave.lodestone() != null) grave.lodestone().setType(Material.LODESTONE); // target of the Grab-Kompass
         Block head = grave.head();
         head.setType(Material.PLAYER_HEAD);
         var skull = (Skull) head.getState();

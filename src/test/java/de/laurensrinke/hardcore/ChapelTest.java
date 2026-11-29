@@ -47,7 +47,7 @@ class ChapelTest {
 
     @BeforeEach
     void setUp() {
-        server = MockBukkit.mock();
+        server = MockBukkit.mock(new SignpostTest.MapServer()); // deaths here hang a Schatzkarte
         world = new HalfForest();
         server.addWorld(world);
         plugin = MockBukkit.load(HardcorePlugin.class);

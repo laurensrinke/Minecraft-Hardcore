@@ -43,9 +43,15 @@ record Grave(UUID owner, String ownerName, String world, int x, int y, int z, Bl
         return List.of(left, left.getRelative(side()));
     }
 
-    /** True for the blocks that must never be destroyed: Kreuz and Player Head. */
+    /** The hidden Lodestone under the Kreuz that the Grab-Kompass points to; null in the overworld. */
+    Block lodestone() {
+        return bukkitWorld().getEnvironment() == World.Environment.NORMAL ? null : base().getRelative(0, -1, 0);
+    }
+
+    /** True for the blocks that must never be destroyed: Kreuz, Player Head and Lodestone. */
     boolean isProtected(Block block) {
-        return block.getWorld().getName().equals(world) && (block.equals(head()) || cross().contains(block));
+        return block.getWorld().getName().equals(world)
+                && (block.equals(head()) || cross().contains(block) || block.equals(lodestone()));
     }
 
     Map<String, Object> toMap() {

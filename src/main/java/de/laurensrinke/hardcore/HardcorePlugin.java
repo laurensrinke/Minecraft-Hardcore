@@ -43,6 +43,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         var protection = new ProtectedArea();
         getServer().getPluginManager().registerEvents(protection, this);
         chapel = Chapel.loadOrBuild(this, protection);
+        getServer().getPluginManager().registerEvents(new Signposts(this), this);
     }
 
     YamlConfiguration data() {
