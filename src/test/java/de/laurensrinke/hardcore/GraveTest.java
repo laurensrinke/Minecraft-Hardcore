@@ -10,7 +10,8 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Skull;
 import org.bukkit.block.data.Rotatable;
-import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -97,15 +98,15 @@ class GraveTest {
     }
 
     @Test
-    void nameTagShowsNameAndDeathDayWhenLookedAt() {
+    void nameTagShowsNameAndDeathDayAboveTheHeadFromNearby() {
         world.setFullTime(24000L * 4 + 100); // fifth in-game day
         PlayerMock player = dieAt(world);
 
-        ArmorStand tag = world.getEntitiesByClass(ArmorStand.class).stream().findFirst().orElseThrow();
-        assertEquals(Component.text(player.getName() + " – tot seit Tag 5"), tag.customName());
-        assertFalse(tag.isCustomNameVisible()); // vanilla shows it only while the crosshair is on it
-        assertTrue(tag.isInvulnerable());
-        assertEquals(at(world, 10, 67, 20), tag.getLocation().getBlock());
+        TextDisplay tag = world.getEntitiesByClass(TextDisplay.class).stream().findFirst().orElseThrow();
+        assertEquals(Component.text(player.getName() + " – tot seit Tag 5"), tag.text());
+        assertEquals(Display.Billboard.CENTER, tag.getBillboard(), "turns to whoever looks");
+        assertTrue(tag.getViewRange() < 1, "readable only near the Grab, not across the map");
+        assertEquals(at(world, 10, 68, 20), tag.getLocation().getBlock(), "just above the Player Head");
     }
 
     @Test

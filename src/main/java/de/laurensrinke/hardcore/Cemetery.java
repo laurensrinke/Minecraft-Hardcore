@@ -8,7 +8,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Sign;
 import org.bukkit.block.Skull;
-import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.sign.Side;
 import org.bukkit.util.Vector;
 
@@ -19,16 +18,14 @@ import java.util.Map;
 /**
  * The Friedhof fills up: after a Wiederbelebung the Kreuz moves to the next free plot of the {@link Chapel}, with a sign
  * in front. One entry per death in data.yml, key "cemetery": [{owner, name, x, y, z, died, revived}], x/y/z = the plot.
- * When all plots are taken a new row is appended to chapel.plots. The crosses are protected as part of the chapel area.
+ * When all plots are taken the Chapel adds a new row. The crosses are protected as part of the chapel area.
  */
 class Cemetery {
     private static final String KEY = "cemetery";
     private final HardcorePlugin plugin;
-    private final ProtectedArea protection;
 
-    Cemetery(HardcorePlugin plugin, ProtectedArea protection) {
+    Cemetery(HardcorePlugin plugin) {
         this.plugin = plugin;
-        this.protection = protection;
     }
 
     /** Builds the Grab's Kreuz on the next free plot. Call before the old Kreuz is removed: copies its Player Head. */
@@ -40,16 +37,10 @@ class Cemetery {
         var cross = crossAt(plot, facing);
         cross.cross().forEach(b -> b.setType(Material.OBSIDIAN));
         fillBelow(cross.cross().getFirst());
-        var profile = grave.head().getState() instanceof Skull old ? old.getPlayerProfile() : null;
-        Block head = cross.head();
-        head.setType(Material.PLAYER_HEAD);
-        var skull = (Skull) head.getState();
-        if (profile != null) skull.setPlayerProfile(profile);
-        else skull.setOwningPlayer(Bukkit.getOfflinePlayer(grave.owner()));
-        skull.update(); // before the rotation: update() writes the state's (default) block data back
-        rotate(head, facing);
+        cross.placeHead(grave.head().getState() instanceof Skull old ? old.getPlayerProfile()
+                : Bukkit.createProfile(grave.owner(), grave.ownerName()));
 
-        Block signBlock = plot.getBlock().getRelative(facing);
+        Block signBlock = sign(plot, facing);
         signBlock.setType(Material.DARK_OAK_SIGN);
         fillBelow(signBlock);
         var sign = (Sign) signBlock.getState();
@@ -57,7 +48,7 @@ class Cemetery {
         List<String> lines = List.of(grave.ownerName(), "Tod: Tag " + grave.deathDay(), "Wiederbelebt:", "Tag " + revivedDay);
         for (int i = 0; i < lines.size(); i++) front.line(i, Component.text(lines.get(i)));
         sign.update();
-        rotate(signBlock, facing);
+        Grave.rotate(signBlock, facing);
 
         var entries = new ArrayList<Map<?, ?>>(plugin.data().getMapList(KEY));
         entries.add(Map.of("owner", grave.owner().toString(), "name", grave.ownerName(), "x", plot.getBlockX(),
@@ -71,35 +62,21 @@ class Cemetery {
                 .map(m -> new Vector((Integer) m.get("x"), (Integer) m.get("y"), (Integer) m.get("z"))).toList();
         for (Location plot : chapel.plots())
             if (!taken.contains(plot.toVector())) return plot;
-        return addRow(chapel);
+        return chapel.addRow(plot -> isFree(plot, chapel.crossFacing())).getFirst();
     }
 
-    /** Appends a row behind the last one, further back if a Grab is in the way. Returns its first plot. */
-    @SuppressWarnings("unchecked")
-    private Location addRow(Chapel chapel) {
-        var plots = chapel.plots();
-        List<Location> row = plots.subList(plots.size() - ChapelDesign.PLOT_X.length, plots.size());
-        do {
-            row = row.stream().map(p -> p.clone().add(chapel.rowStep())).toList();
-        } while (row.stream().anyMatch(p -> hitsGrave(p, chapel.crossFacing())));
-        var stored = new ArrayList<>((List<Vector>) plugin.data().getList("chapel.plots"));
-        row.forEach(p -> stored.add(p.toVector()));
-        plugin.data().set("chapel.plots", stored);
-        plugin.saveData();
-        protection.protect(row.getFirst().getWorld(), chapel.area());
-        return row.getFirst();
-    }
-
-    /** Would the cross or sign on this plot overwrite a Grab's Kreuz or Player Head? */
-    private boolean hitsGrave(Location plot, BlockFace facing) {
+    /** A new row destroys nothing: its cross, head and sign may only replace air or plants, not a Grab, tree or build. */
+    private static boolean isFree(Location plot, BlockFace facing) {
         var cross = crossAt(plot, facing);
         var blocks = new ArrayList<>(cross.cross());
         blocks.add(cross.head());
-        blocks.add(plot.getBlock().getRelative(facing));
-        return blocks.stream().anyMatch(b -> plugin.graves().at(b) != null);
+        blocks.add(sign(plot, facing));
+        return blocks.stream().allMatch(b -> b.getType().isAir() || b.isReplaceable());
     }
 
-    /** Only the shape of a Kreuz on this plot: cross() and head(). */
+    private static Block sign(Location plot, BlockFace facing) { return plot.getBlock().getRelative(facing); }
+
+    /** Only the shape of a Kreuz on this plot: cross(), head() and placeHead(). */
     private static Grave crossAt(Location plot, BlockFace facing) {
         return new Grave(null, null, plot.getWorld().getName(), plot.getBlockX(), plot.getBlockY(), plot.getBlockZ(), facing, 0, null);
     }
@@ -109,11 +86,5 @@ class Cemetery {
         for (Block below = block.getRelative(BlockFace.DOWN); !below.getType().isSolid() && below.getY() > block.getY() - 30;
              below = below.getRelative(BlockFace.DOWN))
             below.setType(Material.DIRT);
-    }
-
-    private static void rotate(Block block, BlockFace facing) {
-        var data = (Rotatable) block.getBlockData();
-        data.setRotation(facing);
-        block.setBlockData(data);
     }
 }

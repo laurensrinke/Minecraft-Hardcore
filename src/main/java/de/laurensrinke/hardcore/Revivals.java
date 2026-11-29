@@ -12,7 +12,6 @@ import org.bukkit.event.Cancellable;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -36,13 +35,6 @@ class Revivals implements Listener {
         tryRevive(event.getPlayer(), plugin.graves().at(event.getClickedBlock()), event);
     }
 
-    /** In the real client the click on the Player Head usually hits the invisible name tag. */
-    @EventHandler
-    public void onInteractNameTag(PlayerInteractAtEntityEvent event) {
-        var id = event.getRightClicked().getUniqueId();
-        tryRevive(event.getPlayer(), plugin.graves().all().stream().filter(g -> g.nameTag().equals(id)).findFirst().orElse(null), event);
-    }
-
     // The client sends one click per hand; after the first revive the Grab is gone, so the second click finds nothing.
     private void tryRevive(Player reviver, Grave grave, Cancellable event) {
         if (grave == null || plugin.worldEnd().hasEnded() || plugin.isDead(reviver.getUniqueId())) return;
@@ -54,11 +46,11 @@ class Revivals implements Listener {
         reviver.getWorld().playSound(reviver.getLocation(), Sound.ITEM_TOTEM_USE, 1, 1);
         reviver.getInventory().getItem(hand).subtract();
 
-        var world = reviver.getWorld();
-        plugin.data().set(KEY + "." + grave.owner() + ".day", world.getFullTime() / 24000 + 1);
+        long day = Grave.today(reviver.getWorld());
+        plugin.data().set(KEY + "." + grave.owner() + ".day", day);
         plugin.data().set(KEY + "." + grave.owner() + ".spawn", reviver.getLocation());
         plugin.revive(grave.owner()); // saves data.yml
-        removeCross(grave);
+        removeCross(grave, day);
     }
 
     private static EquipmentSlot handWithTotem(Player p) {
@@ -68,8 +60,8 @@ class Revivals implements Listener {
     }
 
     /** Kreuz, Player Head and name tag go; the Grabkiste stays. The Kreuz moves to the Friedhof. */
-    private void removeCross(Grave grave) {
-        plugin.cemetery().bury(grave, plugin.data().getLong(KEY + "." + grave.owner() + ".day"));
+    private void removeCross(Grave grave, long revivedDay) {
+        plugin.cemetery().bury(grave, revivedDay);
         grave.cross().forEach(b -> b.setType(Material.AIR));
         grave.head().setType(Material.AIR);
         var tag = Bukkit.getEntity(grave.nameTag());

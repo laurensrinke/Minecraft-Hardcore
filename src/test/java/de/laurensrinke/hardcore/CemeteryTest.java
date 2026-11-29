@@ -112,7 +112,7 @@ class CemeteryTest {
     }
 
     @Test
-    void fullCemeteryGrowsByARowWithoutTouchingChapelOrTerrainOrGraves() {
+    void fullCemeteryGrowsByARowWithoutTouchingChapelTreesOrGraves() {
         var chapel = plugin.chapel();
         Map<Location, Material> chapelBlocks = new HashMap<>();
         Block o = chapel.origin().getBlock();
@@ -125,10 +125,13 @@ class CemeteryTest {
         Location last = chapel.plots().getLast();
         Location firstOfLastRow = chapel.plots().get(chapel.plots().size() - ChapelDesign.PLOT_X.length);
         Location blockedRow = firstOfLastRow.clone().add(chapel.rowStep()); // a grave sits where the next row would go
-        Block terrain = blockedRow.clone().add(chapel.rowStep()).getBlock().getRelative(1, 0, 0); // next to a cross: not needed
-        terrain.setType(Material.STONE);
-        Block tree = blockedRow.clone().add(chapel.rowStep()).getBlock().getRelative(0, 1, 0); // in the way of the cross
+        Location treeRow = blockedRow.clone().add(chapel.rowStep());
+        Block tree = treeRow.getBlock().getRelative(0, 1, 0); // in the way of a cross in the row after
         tree.setType(Material.OAK_LOG);
+        Location freeRow = treeRow.clone().add(chapel.rowStep());
+        Block terrain = freeRow.getBlock().getRelative(1, 0, 0); // next to a cross: not needed
+        terrain.setType(Material.STONE);
+        freeRow.getBlock().setType(Material.SHORT_GRASS); // plants may go
         UUID other = server.addPlayer().getUniqueId();
         die(other, blockedRow.clone().add(.5, 0, .5));
         Grave grave = plugin.graves().all().getLast();
@@ -138,7 +141,8 @@ class CemeteryTest {
 
         assertEquals(plotsBefore + ChapelDesign.PLOT_X.length, chapel.plots().size(), "one new row");
         Location newPlot = chapel.plots().get(plotsBefore);
-        assertEquals(blockedRow.clone().add(chapel.rowStep()), newPlot, "skips the row the grave is in");
+        assertEquals(freeRow, newPlot, "skips the row the grave is in and the one the tree is in");
+        assertEquals(Material.OAK_LOG, tree.getType(), "tree untouched");
         assertCrossAt(newPlot);
         assertEquals(Material.STONE, terrain.getType(), "terrain next to the cross stays");
         assertEquals(Material.OBSIDIAN, world.getBlockAt(grave.x(), grave.y(), grave.z()).getType(), "grave untouched");

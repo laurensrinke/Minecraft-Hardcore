@@ -19,7 +19,13 @@ import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.entity.ItemFrame;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.util.BoundingBox;
 
 import java.util.ArrayList;
@@ -28,14 +34,17 @@ import java.util.List;
 /**
  * Areas whose blocks nothing can destroy or change: not players (breaking, placing, buckets), explosions,
  * endermen and other mobs, pistons, fire or flowing lava/water. Only the plugin itself changes blocks there.
- * The Kapelle registers its whole site; the Friedhof code adds its crosses the same way.
+ * Item Frames there stay hanging and take no new items. The Kapelle registers its whole site, Friedhof included.
  */
 public final class ProtectedArea implements Listener {
     private record Area(World world, BoundingBox box) {}
 
     private final List<Area> areas = new ArrayList<>();
 
-    /** box in block coordinates, max exclusive (a single block b is new BoundingBox(b.x, b.y, b.z, b.x + 1, b.y + 1, b.z + 1)). */
+    /**
+     * box in block coordinates, max exclusive (a single block b is new BoundingBox(b.x, b.y, b.z, b.x + 1, b.y + 1, b.z + 1)).
+     * The box is kept, not copied: growing it later grows the protected area.
+     */
     public void protect(World world, BoundingBox box) {
         areas.add(new Area(world, box));
     }
@@ -99,6 +108,23 @@ public final class ProtectedArea implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onFlow(BlockFromToEvent e) { cancelIf(e, e.getToBlock()); }
+
+    /** Not broken by players, explosions, arrows or a missing wall. */
+    @EventHandler(ignoreCancelled = true)
+    public void onHangingBreak(HangingBreakEvent e) { cancelIf(e, e.getEntity().getLocation().getBlock()); }
+
+    /** Only a player's hit may knock the Wegweiser out of a frame (that is how it is taken); explosions and arrows may not. */
+    @EventHandler(ignoreCancelled = true)
+    public void onFrameDamage(EntityDamageEvent e) {
+        boolean byPlayer = e instanceof EntityDamageByEntityEvent d && d.getDamager() instanceof Player;
+        if (e.getEntity() instanceof ItemFrame && !byPlayer) cancelIf(e, e.getEntity().getLocation().getBlock());
+    }
+
+    /** Nothing goes into an empty frame: the altar frames are for Wegweiser only. */
+    @EventHandler(ignoreCancelled = true)
+    public void onFrameInteract(PlayerInteractEntityEvent e) {
+        if (e.getRightClicked() instanceof ItemFrame frame && frame.getItem().isEmpty()) cancelIf(e, frame.getLocation().getBlock());
+    }
 
     private void cancelIf(Cancellable e, Block block) {
         if (isProtected(block)) e.setCancelled(true);

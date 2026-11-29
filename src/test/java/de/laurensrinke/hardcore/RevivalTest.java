@@ -7,13 +7,11 @@ import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.block.Action;
-import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -106,17 +104,6 @@ class RevivalTest {
     }
 
     @Test
-    void rightClickOnNameTagRevives() {
-        reviver.getInventory().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
-        ArmorStand tag = world.getEntitiesByClass(ArmorStand.class).stream().findFirst().orElseThrow();
-
-        server.getPluginManager().callEvent(new PlayerInteractAtEntityEvent(reviver, tag, new Vector(), EquipmentSlot.HAND));
-
-        assertTrue(tag.isDead());
-        assertRevivedAtSpot();
-    }
-
-    @Test
     void crossAndHeadVanishButChestStays() {
         reviver.getInventory().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
         rightClick(head(), EquipmentSlot.HAND);
@@ -126,7 +113,7 @@ class RevivalTest {
         assertEquals(Material.AIR, world.getBlockAt(11, 66, 20).getType());
         assertEquals(Material.CHEST, world.getBlockAt(10, 61, 20).getType());
         assertEquals(Material.CHEST, world.getBlockAt(11, 61, 20).getType());
-        assertTrue(world.getEntitiesByClass(ArmorStand.class).isEmpty());
+        assertTrue(world.getEntitiesByClass(TextDisplay.class).isEmpty(), "name tag gone");
     }
 
     @Test

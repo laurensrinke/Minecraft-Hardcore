@@ -6,9 +6,8 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Chest;
-import org.bukkit.block.Skull;
-import org.bukkit.block.data.Rotatable;
-import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -19,7 +18,6 @@ import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
@@ -60,33 +58,23 @@ class Graves implements Listener {
         var player = event.getPlayer();
         Block base = GraveSite.find(player.getLocation(), player.getFallDistance(), facing(player.getLocation().getYaw()));
         var world = base.getWorld();
-        long day = world.getFullTime() / 24000 + 1;
-        var nameTag = world.spawn(new Location(world, base.getX() + 0.5, base.getY() + 3, base.getZ() + 0.5), ArmorStand.class, stand -> {
-            stand.setInvisible(true);
-            stand.setSmall(true);
-            stand.setGravity(false);
-            stand.setInvulnerable(true);
-            stand.setPersistent(true);
-            stand.customName(Component.text(player.getName() + " – tot seit Tag " + day));
-            stand.setCustomNameVisible(false); // vanilla shows the name only while the crosshair is on it
+        long day = Grave.today(world);
+        // A Text Display: readable from a few blocks away, no hitbox, so clicks reach the Player Head.
+        var nameTag = world.spawn(new Location(world, base.getX() + 0.5, base.getY() + 4.2, base.getZ() + 0.5), TextDisplay.class, tag -> {
+            tag.text(Component.text(player.getName() + " – tot seit Tag " + day));
+            tag.setBillboard(Display.Billboard.CENTER);
+            tag.setViewRange(0.25f); // a quarter of the default 64 blocks
+            tag.setPersistent(true);
         });
         var grave = new Grave(player.getUniqueId(), player.getName(), world.getName(), base.getX(), base.getY(), base.getZ(),
                 facing(player.getLocation().getYaw()), day, nameTag.getUniqueId());
 
         grave.cross().forEach(b -> b.setType(Material.OBSIDIAN));
         if (grave.lodestone() != null) grave.lodestone().setType(Material.LODESTONE); // target of the Grab-Kompass
-        Block head = grave.head();
-        head.setType(Material.PLAYER_HEAD);
-        var skull = (Skull) head.getState();
-        skull.setOwningPlayer(player);
-        skull.update(); // before the rotation: update() writes the state's (default) block data back
-        var rotation = (Rotatable) head.getBlockData();
-        rotation.setRotation(grave.facing());
-        head.setBlockData(rotation);
+        grave.placeHead(player.getPlayerProfile());
 
-        var leftover = fillChest(grave, event.getDrops());
+        fillChest(grave, event.getDrops());
         event.getDrops().clear();
-        event.getDrops().addAll(leftover); // only if more than 54 stacks: rather drop than delete
         event.setDroppedExp(0);
 
         graves.add(grave);
@@ -98,7 +86,8 @@ class Graves implements Listener {
         return List.of(BlockFace.SOUTH, BlockFace.WEST, BlockFace.NORTH, BlockFace.EAST).get(Math.round(yaw / 90) & 3);
     }
 
-    private List<ItemStack> fillChest(Grave grave, List<ItemStack> items) {
+    /** At most 41 stacks (inventory, armour, offhand), so the 54 slots always suffice. */
+    private void fillChest(Grave grave, List<ItemStack> items) {
         var halves = grave.chest();
         var types = List.of(org.bukkit.block.data.type.Chest.Type.LEFT, org.bukkit.block.data.type.Chest.Type.RIGHT);
         List<ItemStack> rest = items.stream().filter(it -> it != null && !it.isEmpty()).toList();
@@ -114,7 +103,6 @@ class Graves implements Listener {
             // No update() afterwards: getBlockInventory() of a placed chest is the live one, update() would reset it.
             rest = new ArrayList<>(chest.getBlockInventory().addItem(rest.toArray(ItemStack[]::new)).values());
         }
-        return rest;
     }
 
     private boolean isProtected(Block block) { return at(block) != null; }
@@ -148,11 +136,5 @@ class Graves implements Listener {
     @EventHandler
     public void onBurn(BlockBurnEvent event) {
         if (isProtected(event.getBlock())) event.setCancelled(true);
-    }
-
-    /** The invisible name tag must not become an armour rack. */
-    @EventHandler
-    public void onArmorStand(PlayerArmorStandManipulateEvent event) {
-        if (graves.stream().anyMatch(g -> g.nameTag().equals(event.getRightClicked().getUniqueId()))) event.setCancelled(true);
     }
 }

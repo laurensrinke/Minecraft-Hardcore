@@ -25,7 +25,9 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockbukkit.mockbukkit.world.WorldMock;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -171,14 +173,25 @@ class ChapelTest {
         PlayerMock player = server.addPlayer();
         Location plot = plugin.chapel().plots().getFirst();
         player.teleport(plot.clone().add(.5, 0, .5));
+        Map<Location, Material> before = chapelAndCemeteryBlocks();
 
         player.setHealth(0);
 
         var grave = plugin.graves().all().getLast();
-        Block cross = world.getBlockAt(grave.x(), grave.y(), grave.z());
-        assertEquals(Material.OBSIDIAN, cross.getType());
-        assertFalse(plugin.chapel().contains(cross), "grave at " + cross.getLocation());
-        assertEquals(Material.AIR, plot.getBlock().getType(), "plot stays free");
+        assertEquals(Material.OBSIDIAN, world.getBlockAt(grave.x(), grave.y(), grave.z()).getType(), "the Grab stands");
+        assertEquals(before, chapelAndCemeteryBlocks(), "but not in chapel or cemetery");
+    }
+
+    /** Every block of the built site, from the foundation up, plus the ground below. */
+    private Map<Location, Material> chapelAndCemeteryBlocks() {
+        Map<Location, Material> blocks = new HashMap<>();
+        for (int x = ChapelDesign.MIN.x(); x <= ChapelDesign.MAX.x(); x++)
+            for (int y = -4; y <= ChapelDesign.MAX.y(); y++)
+                for (int z = ChapelDesign.MIN.z(); z <= ChapelDesign.MAX.z(); z++) {
+                    Block b = at(x, y, z);
+                    blocks.put(b.getLocation().clone(), b.getType());
+                }
+        return blocks;
     }
 
     private void assertCancelled(Event event) {

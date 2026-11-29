@@ -44,7 +44,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         var protection = new ProtectedArea();
         getServer().getPluginManager().registerEvents(protection, this);
         chapel = Chapel.loadOrBuild(this, protection);
-        cemetery = new Cemetery(this, protection);
+        cemetery = new Cemetery(this);
         getServer().getPluginManager().registerEvents(new Signposts(this), this);
     }
 
@@ -70,7 +70,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         return graves;
     }
 
-    /** The overworld's Kapelle; null only in tests without a world. */
+    /** The overworld's Kapelle; null in tests without a world, or while no open ground for it was found (retried at the next start). */
     public Chapel chapel() {
         return chapel;
     }
@@ -85,7 +85,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         try {
             data.save(dataFile);
         } catch (IOException e) {
-            throw new IllegalStateException("Could not save " + dataFile, e);
+            throw new IllegalStateException(dataFile + " konnte nicht gespeichert werden", e);
         }
     }
 

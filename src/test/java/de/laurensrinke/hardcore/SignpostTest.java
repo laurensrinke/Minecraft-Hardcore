@@ -5,6 +5,17 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
+import org.bukkit.event.hanging.HangingBreakEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
@@ -130,7 +141,12 @@ class SignpostTest {
         server.addPlayer().simulateBlockBreak(lodestone);
         assertEquals(Material.LODESTONE, lodestone.getType());
 
-        plugin.graves().remove(plugin.graves().all().getFirst()); // what the Wiederbelebung does with the Grab
+        PlayerMock reviver = server.getOnlinePlayers().stream().map(PlayerMock.class::cast)
+                .filter(p -> !plugin.isDead(p.getUniqueId())).findFirst().orElseThrow();
+        reviver.getInventory().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
+        server.getPluginManager().callEvent(new PlayerInteractEvent(reviver, Action.RIGHT_CLICK_BLOCK,
+                reviver.getInventory().getItemInMainHand(), world.getBlockAt(10, 67, 20), BlockFace.UP, EquipmentSlot.HAND));
+        assertEquals(Material.AIR, world.getBlockAt(10, 64, 20).getType(), "revived");
         assertNotEquals(Material.LODESTONE, lodestone.getType());
     }
 
@@ -160,5 +176,38 @@ class SignpostTest {
         for (int i = 0; i <= slots; i++) dieAt(10 + 30 * i);
 
         assertEquals(slots, signposts().size());
+    }
+
+    @Test
+    void altarFramesSurviveExplosionsAndBreakingButTheWegweiserCanBeTaken() {
+        dieAt(10);
+        ItemFrame frame = frameAt(plugin.chapel().frameSlots().getFirst());
+        PlayerMock player = server.addPlayer();
+
+        assertCancelled(new HangingBreakEvent(frame, HangingBreakEvent.RemoveCause.EXPLOSION));
+        assertCancelled(new HangingBreakByEntityEvent(frame, player,
+                DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(player).build(), HangingBreakEvent.RemoveCause.ENTITY));
+        assertCancelled(new EntityDamageEvent(frame, EntityDamageEvent.DamageCause.BLOCK_EXPLOSION,
+                DamageSource.builder(DamageType.EXPLOSION).build(), 4));
+        var take = new EntityDamageByEntityEvent(player, frame, EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                DamageSource.builder(DamageType.PLAYER_ATTACK).withDirectEntity(player).build(), 1);
+        server.getPluginManager().callEvent(take);
+        assertFalse(take.isCancelled(), "punching the frame drops the Wegweiser");
+    }
+
+    @Test
+    void nothingCanBePutIntoAnEmptyAltarFrame() {
+        dieAt(10);
+        ItemFrame frame = frameAt(plugin.chapel().frameSlots().getFirst());
+        frame.setItem(null); // the Wegweiser was taken
+        PlayerMock player = server.addPlayer();
+        player.getInventory().setItemInMainHand(new ItemStack(Material.DIRT));
+
+        assertCancelled(new PlayerInteractEntityEvent(player, frame, EquipmentSlot.HAND));
+    }
+
+    private void assertCancelled(org.bukkit.event.Event event) {
+        server.getPluginManager().callEvent(event);
+        assertTrue(((org.bukkit.event.Cancellable) event).isCancelled(), event.getEventName());
     }
 }

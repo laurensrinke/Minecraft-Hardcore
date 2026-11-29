@@ -1,9 +1,13 @@
 package de.laurensrinke.hardcore;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.block.Skull;
+import org.bukkit.block.data.Rotatable;
 
 import java.util.List;
 import java.util.Map;
@@ -15,6 +19,9 @@ import java.util.UUID;
  */
 record Grave(UUID owner, String ownerName, String world, int x, int y, int z, BlockFace facing,
              long deathDay, UUID nameTag) {
+
+    /** The in-game day, counted from 1; deathDay and the day of a Wiederbelebung. */
+    static long today(World world) { return world.getFullTime() / 24000 + 1; }
 
     World bukkitWorld() { return Bukkit.getWorld(world); }
 
@@ -36,6 +43,21 @@ record Grave(UUID owner, String ownerName, String world, int x, int y, int z, Bl
     }
 
     Block head() { return base().getRelative(0, 3, 0); }
+
+    /** Puts the Player Head of {@code profile} on the Kreuz, looking towards {@link #facing}. */
+    void placeHead(PlayerProfile profile) {
+        head().setType(Material.PLAYER_HEAD);
+        var skull = (Skull) head().getState();
+        skull.setPlayerProfile(profile);
+        skull.update(); // before the rotation: update() writes the state's (default) block data back
+        rotate(head(), facing);
+    }
+
+    static void rotate(Block block, BlockFace facing) {
+        var data = (Rotatable) block.getBlockData();
+        data.setRotation(facing);
+        block.setBlockData(data);
+    }
 
     /** The Grabkiste: left half first, right half in direction {@link #side()}. */
     List<Block> chest() {

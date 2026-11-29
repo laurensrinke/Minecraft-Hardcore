@@ -4,6 +4,12 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.Chest;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,5 +109,31 @@ class GravePlacementTest {
         assertNotEquals(world.getBlockAt(10, 64, 20), base);
         assertEquals(keep, world.getBlockAt(10, 61, 20).getType());
         assertEquals(keep, world.getBlockAt(10, 66, 20).getType());
+    }
+
+    @Test
+    void graveNeverOverwritesAnotherGrave() {
+        PlayerMock reviver = server.addPlayer();
+        dieAt(world, 10, 64, 20, 0); // Kreuz arm at (11, 66, 20), Grabkiste at (10..11, 61, 20)
+        Grave first = plugin.graves().all().getFirst();
+        Block second = dieAt(world, 11, 64, 20, 0); // right next to it, Kreuz and Grabkiste would overlap the first
+
+        assertNotEquals(world.getBlockAt(11, 64, 20), second);
+        reviver.getInventory().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
+        server.getPluginManager().callEvent(new PlayerInteractEvent(reviver, Action.RIGHT_CLICK_BLOCK,
+                reviver.getInventory().getItemInMainHand(), plugin.graves().all().getLast().head(), BlockFace.UP, EquipmentSlot.HAND));
+        for (Block b : first.cross()) assertEquals(Material.OBSIDIAN, b.getType(), "first Kreuz still whole: " + b);
+    }
+
+    @Test
+    void graveNeverOverwritesAChest() {
+        Block buried = world.getBlockAt(10, 61, 20); // where the Grabkiste would go
+        buried.setType(Material.CHEST);
+        ((Chest) buried.getState()).getBlockInventory().addItem(new ItemStack(Material.DIAMOND, 7));
+
+        Block base = dieAt(world, 10, 64, 20, 0);
+
+        assertNotEquals(world.getBlockAt(10, 64, 20), base);
+        assertTrue(((Chest) buried.getState()).getBlockInventory().contains(new ItemStack(Material.DIAMOND, 7)));
     }
 }

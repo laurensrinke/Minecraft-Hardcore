@@ -13,9 +13,11 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The Kapelle of the overworld with its Friedhof. Built once per world from {@link ChapelDesign}, then only
@@ -38,20 +40,26 @@ public final class Chapel {
     private static final Set<Material> GROUND = Set.of(Material.GRASS_BLOCK, Material.DIRT, Material.PODZOL,
             Material.COARSE_DIRT, Material.ROOTED_DIRT, Material.MOSS_BLOCK, Material.PALE_MOSS_BLOCK, Material.MUD,
             Material.MYCELIUM);
-    /** Wald and Jungle. */
+    /** Forest and Jungle. */
     static final Set<Biome> WOODS = Set.of(Biome.FOREST, Biome.FLOWER_FOREST, Biome.BIRCH_FOREST,
             Biome.OLD_GROWTH_BIRCH_FOREST, Biome.DARK_FOREST, Biome.PALE_GARDEN, Biome.JUNGLE, Biome.SPARSE_JUNGLE,
             Biome.BAMBOO_JUNGLE);
 
+    private final HardcorePlugin plugin;
     private final World world;
     private final ConfigurationSection data;
-    /** area() for this many plots; the grave search asks contains() for thousands of blocks. */
-    private BoundingBox area;
-    private int areaPlots = -1;
+    /** Registered with the ProtectedArea once and grown in place by addRow, so new rows are protected at once. */
+    private final BoundingBox area;
 
-    private Chapel(World world, ConfigurationSection data) {
+    private Chapel(HardcorePlugin plugin, World world, ConfigurationSection data, ProtectedArea protection) {
+        this.plugin = plugin;
         this.world = world;
         this.data = data;
+        Vector o = data.getVector("origin");
+        area = new BoundingBox(o.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), o.getZ() + ChapelDesign.MIN.z(),
+                o.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), o.getZ() + ChapelDesign.MAX.z() + 1);
+        plots().forEach(this::addToArea);
+        protection.protect(world, area);
     }
 
     /** Loads the overworld's chapel from data.yml, building it first if this world has none yet. */
@@ -69,9 +77,7 @@ public final class Chapel {
             build(plugin, site, data);
             plugin.saveData();
         }
-        Chapel chapel = new Chapel(world, data);
-        protection.protect(world, chapel.area());
-        return chapel;
+        return new Chapel(plugin, world, data, protection);
     }
 
     public Location origin() { return location(data.getVector("origin")); }
@@ -87,21 +93,33 @@ public final class Chapel {
     public Vector rowStep() { return data.getVector("row-step"); }
 
     /** Chapel and Friedhof from bedrock to sky, including rows added after building. */
-    public BoundingBox area() {
-        Vector o = data.getVector("origin");
-        BoundingBox box = new BoundingBox(o.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), o.getZ() + ChapelDesign.MIN.z(),
-                o.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), o.getZ() + ChapelDesign.MAX.z() + 1);
-        // A plot spans the cross's arms (x +-1) and its sign plus the walkway in front (z +2).
-        for (Location p : plots())
-            box.union(new BoundingBox(p.getX() - 1, world.getMinHeight(), p.getZ(), p.getX() + 2, world.getMaxHeight(), p.getZ() + 3));
-        return box;
-    }
+    public BoundingBox area() { return area.clone(); }
 
     /** Inside {@link #area()}: part of chapel or Friedhof, or the ground and sky over them. */
     public boolean contains(Block block) {
-        int plots = data.getList("plots", List.of()).size();
-        if (plots != areaPlots) { area = area(); areaPlots = plots; }
         return block.getWorld().equals(world) && area.contains(block.getX() + .5, block.getY() + .5, block.getZ() + .5);
+    }
+
+    /**
+     * Appends a row of plots behind the last row, one row-step further each time {@code fits} rejects one of its plots.
+     * Saves data.yml; the new plots are protected at once. Returns the new row.
+     */
+    List<Location> addRow(Predicate<Location> fits) {
+        var plots = plots();
+        List<Location> row = plots.subList(plots.size() - ChapelDesign.PLOT_X.length, plots.size());
+        // shortcut: no limit on how far back a row may go (flat forest floor is the norm), cap it if rows end up far away on real maps.
+        do row = row.stream().map(p -> p.clone().add(rowStep())).toList();
+        while (!row.stream().allMatch(fits));
+        var stored = new ArrayList<Object>(data.getList("plots", List.of()));
+        row.forEach(p -> { stored.add(p.toVector()); addToArea(p); });
+        data.set("plots", stored);
+        plugin.saveData();
+        return row;
+    }
+
+    /** A plot spans the cross's arms (x +-1) and its sign plus the walkway in front (z +2). */
+    private void addToArea(Location p) {
+        area.union(new BoundingBox(p.getX() - 1, world.getMinHeight(), p.getZ(), p.getX() + 2, world.getMaxHeight(), p.getZ() + 3));
     }
 
     private Location location(Vector v) { return v.toLocation(world); }
@@ -142,7 +160,7 @@ public final class Chapel {
         plugin.getLogger().info("Kapelle gebaut.");
     }
 
-    /** shortcut: drops the block states MockBukkit does not know (iron bars, chain, hanging lantern); real Paper knows them all. */
+    // shortcut: an unknown block state falls back to the bare block (MockBukkit lacks iron bars, chain, hanging lantern), check the log if the chapel looks wrong on a real server.
     private static BlockData blockData(HardcorePlugin plugin, String type) {
         try {
             return plugin.getServer().createBlockData(type);

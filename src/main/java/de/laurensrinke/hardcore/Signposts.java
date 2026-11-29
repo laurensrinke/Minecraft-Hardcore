@@ -36,7 +36,7 @@ class Signposts implements Listener {
         // A slot is free without a frame or with an emptied one; when all are taken, this Grab gets no Wegweiser.
         var slot = chapel.frameSlots().stream().filter(s -> frameAt(s) == null || frameAt(s).getItem().isEmpty()).findFirst().orElse(null);
         if (slot == null) {
-            plugin.getLogger().info("Altar full, no Wegweiser for " + grave.ownerName());
+            plugin.getLogger().info("Altar voll, kein Wegweiser für " + grave.ownerName());
             return;
         }
         var frame = frameAt(slot);
