@@ -1,0 +1,14 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Kein setup-java: Gradle läuft mit dem vorinstallierten JDK, Java 25 holt die Toolchain (foojay) wie lokal.
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew test

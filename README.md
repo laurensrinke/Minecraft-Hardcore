@@ -13,6 +13,8 @@ gradlew test     # Tests (MockBukkit)
 gradlew build    # Plugin-Jar: build/libs/minecraft-hardcore-<version>.jar
 ```
 
+Bei jedem Push und Pull Request führt GitHub Actions `gradlew test` aus ([.github/workflows/test.yml](.github/workflows/test.yml)).
+
 ## Lokaler Testserver
 
 ```
