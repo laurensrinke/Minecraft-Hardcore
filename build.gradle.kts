@@ -33,6 +33,19 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+    // MockBukkit's UnimplementedOperationException makes JUnit skip a test, which would otherwise look like a pass.
+    val skipped = mutableListOf<String>()
+    addTestListener(object : TestListener {
+        override fun beforeSuite(suite: TestDescriptor) {}
+        override fun afterSuite(suite: TestDescriptor, result: TestResult) {}
+        override fun beforeTest(test: TestDescriptor) {}
+        override fun afterTest(test: TestDescriptor, result: TestResult) {
+            if (result.resultType == TestResult.ResultType.SKIPPED) skipped += "${test.className}.${test.name}"
+        }
+    })
+    doLast {
+        if (skipped.isNotEmpty()) throw GradleException("Übersprungene Tests:\n" + skipped.joinToString("\n") { "  $it" })
+    }
 }
 
 // Local test server in run/: `gradlew runServer` downloads Paper and starts it with this plugin.

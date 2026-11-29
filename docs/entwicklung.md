@@ -50,7 +50,7 @@ Abhängigkeiten, die man leicht übersieht:
 
 ## MockBukkit-Fallen
 
-- Nicht implementierte Methoden werfen `UnimplementedOperationException`, und der Test zählt dann als SKIPPED, nicht als fehlgeschlagen. Nach jedem Lauf prüfen, dass 0 Tests übersprungen wurden. Bekannte Fälle und Ersatz:
+- Nicht implementierte Methoden werfen `UnimplementedOperationException`, JUnit wertet das als SKIPPED; `gradlew test` scheitert dann und nennt die übersprungenen Tests. Bekannte Fälle und Ersatz:
   - `player.damage(x, DamageSource)` → `player.setHealth(0)` (feuert PlayerDeathEvent)
   - `Entity.getFacing()` → aus dem Yaw berechnen
   - `Sign.setWaxed` → Text über `SignChangeEvent` schützen
