@@ -12,7 +12,6 @@ import org.bukkit.block.sign.Side;
 import org.bukkit.util.Vector;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
-import org.bukkit.World;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -48,10 +47,11 @@ class Cemetery {
         plugin.saveData();
     }
 
-    /** The Player Head of every cross on the Friedhof, in entry order. Read them before the old Friedhof is cleared. */
-    List<PlayerProfile> heads(World world) {
+    /** The Player Head of every cross on the old chapel's Friedhof, in entry order. Read them before the old Friedhof is cleared. */
+    List<PlayerProfile> heads(Chapel old) {
         return plugin.data().getMapList(KEY).stream().map(m -> {
-            Block head = world.getBlockAt((Integer) m.get("x"), (Integer) m.get("y") + 3, (Integer) m.get("z"));
+            var plot = new Location(old.origin().getWorld(), (Integer) m.get("x"), (Integer) m.get("y"), (Integer) m.get("z"));
+            Block head = crossAt(plot, old.crossFacing()).head();
             return head.getState() instanceof Skull skull && skull.getPlayerProfile() != null ? skull.getPlayerProfile()
                     : Bukkit.createProfile(UUID.fromString((String) m.get("owner")), (String) m.get("name"));
         }).toList();

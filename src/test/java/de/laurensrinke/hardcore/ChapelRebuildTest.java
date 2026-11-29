@@ -12,6 +12,10 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.Sign;
 import org.bukkit.block.Skull;
 import org.bukkit.block.sign.Side;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CompassMeta;
@@ -26,6 +30,7 @@ import org.mockbukkit.mockbukkit.MockBukkit;
 import org.mockbukkit.mockbukkit.ServerMock;
 import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -267,6 +272,26 @@ class ChapelRebuildTest {
 
     private List<Material> framesItems() {
         return plugin.chapel().frameSlots().stream().map(this::frameAt).map(f -> f == null ? Material.AIR : f.getItem().getType()).toList();
+    }
+
+    /** Spec #13: a restart in the middle of the move finds the old version and moves again, so the version is saved last. */
+    @Test
+    void versionIsSavedOnlyAfterTheWegweiserHang() {
+        oldChapelWithData();
+        var versions = new ArrayList<String>();
+        File file = new File(plugin.getDataFolder(), "data.yml");
+        server.getPluginManager().registerEvents(new Listener() {
+            @EventHandler void spawn(EntitySpawnEvent e) {
+                if (e.getEntity() instanceof ItemFrame)
+                    versions.add(plugin.data().get("chapel.version") + " / " + YamlConfiguration.loadConfiguration(file).get("chapel.version"));
+            }
+        }, MockBukkit.createMockPlugin()); // the Hardcore plugin is disabled until the start under test
+
+        server.getPluginManager().enablePlugin(plugin);
+
+        assertFalse(versions.isEmpty(), "Wegweiser were hung");
+        assertTrue(versions.stream().allMatch(v -> v.equals("null / null")), "no version in memory / data.yml while hanging: " + versions);
+        assertEquals(ChapelDesign.VERSION, YamlConfiguration.loadConfiguration(file).getInt("chapel.version"), "saved once done");
     }
 
     @Test

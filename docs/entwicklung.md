@@ -32,7 +32,7 @@ Abhängigkeiten, die man leicht übersieht:
 - `Revivals.removeCross` ist die einzige Stelle, die ein Kreuz abräumt: Sie ruft `Cemetery.bury`, entfernt Kreuz, Head und Namensschild (TextDisplay, UUID in `grave.nameTag()`) und dann `graves().remove(grave)`. `remove` füllt den Lodestone (Nether/End), nimmt aber das Namensschild nicht mit.
 - `GraveSite.fits` lehnt Plätze ab, die die Kapelle (`inChapelArea`), ein anderes Grab oder einen Block mit Inventar treffen würden.
 - `Chapel.addRow` besitzt `chapel.plots` und vergrößert die geschützte Box (`chapel.area`). Andere Klassen schreiben den Key `chapel` nicht.
-- Bauversion: Jede Änderung an `ChapelDesign` erhöht `ChapelDesign.VERSION`. Beim nächsten Start baut `Chapel.loadOrBuild` dann neu (ADR 0001): erst `Signposts.takeDown` und `Cemetery.heads`, dann Abriss und Bau, dann `Signposts.hangUp` und `Cemetery.moveTo`. Deshalb entsteht `Cemetery` in `onEnable` vor der Kapelle.
+- Bauversion: Jede Änderung an `ChapelDesign` erhöht `ChapelDesign.VERSION`. Beim nächsten Start baut `Chapel.loadOrBuild` dann neu (ADR 0001): erst `Signposts.takeDown` und `Cemetery.heads`, dann Abriss und Bau, dann `Signposts.hangUp` und `Cemetery.moveTo`, zuletzt speichert es `chapel.version`. Passt der neue Bauraum am alten Ort nicht (`Chapel.fits`: ein Grab darin), baut es an einem neuen Ort und räumt den alten frei. Deshalb entsteht `Cemetery` in `onEnable` vor der Kapelle.
 - Der Schutzbereich steht in `chapel.area` und wird nie aus den Maßen der aktuellen Vorlage neu berechnet. Daten ohne `area` (Version 1) bekommen die alte Box x −10..10, z −1..35.
 - `plugin.chapel()` ist null, wenn kein Platz gefunden wurde (auch in Testwelten aus Stein).
 

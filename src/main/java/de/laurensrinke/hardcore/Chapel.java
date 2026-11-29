@@ -92,17 +92,22 @@ public final class Chapel {
         return chapel;
     }
 
-    /** Builds the current design at site. With an old chapel: takes down its Wegweiser and crosses, clears it and moves them over. */
+    /**
+     * Builds the current design at site. With an old chapel: takes down its Wegweiser and crosses, clears it and moves them over.
+     * The version is saved last: a restart in the middle of the move still sees the old version and moves again (Spec #13).
+     */
     private static Chapel rebuild(HardcorePlugin plugin, Chapel old, Block site, int oldVersion) {
         var signposts = old == null ? List.<ItemStack>of() : Signposts.takeDown(old);
-        var heads = old == null ? List.<PlayerProfile>of() : plugin.cemetery().heads(site.getWorld());
+        var heads = old == null ? List.<PlayerProfile>of() : plugin.cemetery().heads(old);
         boolean sameSite = old != null && site.equals(old.origin().getBlock());
         if (old != null) old.clear();
-        var chapel = new Chapel(plugin, site.getWorld(), build(plugin, site, plugin.data().createSection("chapel")));
+        var data = build(plugin, site, plugin.data().createSection("chapel"));
+        var chapel = new Chapel(plugin, site.getWorld(), data);
+        int moved = old == null ? 0 : Signposts.hangUp(chapel, signposts);
+        int crosses = old == null ? 0 : plugin.cemetery().moveTo(chapel, heads);
+        data.set("version", ChapelDesign.VERSION);
         plugin.saveData();
         if (old == null) return chapel;
-        int moved = Signposts.hangUp(chapel, signposts);
-        int crosses = plugin.cemetery().moveTo(chapel, heads);
         plugin.getLogger().info("Kapelle neu gebaut: Version " + oldVersion + " -> Version " + ChapelDesign.VERSION + " bei "
                 + site.getX() + ", " + site.getY() + ", " + site.getZ() + (sameSite ? " (alter Ort)" : " (neuer Ort)")
                 + ", " + moved + " Wegweiser und " + crosses + " Kreuze umgezogen.");
@@ -140,8 +145,13 @@ public final class Chapel {
 
     /** From the deepest foundation block up to the top of the design. */
     private static BoundingBox buildSpace(Block ground) {
-        return new BoundingBox(ground.getX() + ChapelDesign.MIN.x(), ground.getY() - FOUNDATION, ground.getZ() + ChapelDesign.MIN.z(),
-                ground.getX() + ChapelDesign.MAX.x() + 1, ground.getY() + ChapelDesign.MAX.y() + 1, ground.getZ() + ChapelDesign.MAX.z() + 1);
+        return box(ground.getLocation().toVector(), ground.getY() - FOUNDATION, ground.getY() + ChapelDesign.MAX.y() + 1);
+    }
+
+    /** The design's MIN..MAX around origin, from minY to maxY: the build space (with foundation) or the protected area. */
+    private static BoundingBox box(Vector origin, double minY, double maxY) {
+        return new BoundingBox(origin.getX() + ChapelDesign.MIN.x(), minY, origin.getZ() + ChapelDesign.MIN.z(),
+                origin.getX() + ChapelDesign.MAX.x() + 1, maxY, origin.getZ() + ChapelDesign.MAX.z() + 1);
     }
 
     public Location origin() { return location(data.getVector("origin")); }
@@ -223,9 +233,7 @@ public final class Chapel {
         data.set("plots", design.plots().stream().map(p -> offset(origin, p)).toList());
         data.set("cross-facing", "SOUTH");
         data.set("row-step", new Vector(0, 0, ChapelDesign.ROW_STEP));
-        data.set("version", ChapelDesign.VERSION);
-        data.set("area", new BoundingBox(origin.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), origin.getZ() + ChapelDesign.MIN.z(),
-                origin.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), origin.getZ() + ChapelDesign.MAX.z() + 1));
+        data.set("area", box(origin, world.getMinHeight(), world.getMaxHeight())); // the version follows in rebuild, once everything moved
         plugin.getLogger().info("Kapelle gebaut.");
         return data;
     }
