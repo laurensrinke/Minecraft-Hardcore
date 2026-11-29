@@ -27,6 +27,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
     private WorldEnd worldEnd;
     private Graves graves;
     private Chapel chapel;
+    private Cemetery cemetery;
 
     @Override
     public void onEnable() {
@@ -43,6 +44,7 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
         var protection = new ProtectedArea();
         getServer().getPluginManager().registerEvents(protection, this);
         chapel = Chapel.loadOrBuild(this, protection);
+        cemetery = new Cemetery(this, protection);
     }
 
     YamlConfiguration data() {
@@ -70,6 +72,10 @@ public class HardcorePlugin extends JavaPlugin implements Listener {
     /** The overworld's Kapelle; null only in tests without a world. */
     public Chapel chapel() {
         return chapel;
+    }
+
+    Cemetery cemetery() {
+        return cemetery;
     }
 
     /** Writes data.yml. Callers set their own top-level key in {@link #data()} first. */

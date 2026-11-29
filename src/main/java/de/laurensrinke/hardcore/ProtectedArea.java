@@ -16,6 +16,7 @@ import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -50,6 +51,10 @@ public final class ProtectedArea implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent e) { cancelIf(e, e.getBlock()); }
+
+    /** The Friedhof signs keep their text. */
+    @EventHandler(ignoreCancelled = true)
+    public void onSignChange(SignChangeEvent e) { cancelIf(e, e.getBlock()); }
 
     @EventHandler(ignoreCancelled = true)
     public void onBucket(PlayerBucketEmptyEvent e) { cancelIf(e, e.getBlock()); }
