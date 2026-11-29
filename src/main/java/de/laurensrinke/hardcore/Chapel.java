@@ -31,6 +31,8 @@ import java.util.function.Predicate;
  *   plots: [Vector]         the lowest block of each Friedhof cross, row by row; free or taken is up to the Friedhof code
  *   cross-facing: SOUTH     crosses face this way, their sign goes one block further
  *   row-step: Vector        offset from one row of plots to the next; a new row = last row + row-step
+ *   version: int            the ChapelDesign.VERSION it was built from; missing = 1, the first chapel
+ *   area: BoundingBox       the protected area, computed when building and grown with every row; missing = the box of version 1
  * </pre>
  */
 public final class Chapel {
@@ -55,10 +57,12 @@ public final class Chapel {
         this.plugin = plugin;
         this.world = world;
         this.data = data;
-        Vector o = data.getVector("origin");
-        area = new BoundingBox(o.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), o.getZ() + ChapelDesign.MIN.z(),
-                o.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), o.getZ() + ChapelDesign.MAX.z() + 1);
-        plots().forEach(this::addToArea);
+        if (data.get("area") instanceof BoundingBox stored) area = stored.clone();
+        else {
+            Vector o = data.getVector("origin");
+            area = new BoundingBox(o.getX() - 10, world.getMinHeight(), o.getZ() - 1, o.getX() + 11, world.getMaxHeight(), o.getZ() + 36);
+            plots().forEach(this::addToArea);
+        }
         protection.protect(world, area);
     }
 
@@ -113,6 +117,7 @@ public final class Chapel {
         var stored = new ArrayList<Object>(data.getList("plots", List.of()));
         row.forEach(p -> { stored.add(p.toVector()); addToArea(p); });
         data.set("plots", stored);
+        data.set("area", area.clone());
         plugin.saveData();
         return row;
     }
@@ -142,7 +147,7 @@ public final class Chapel {
                     if (type == null) block.setType(Material.AIR, false);
                     else block.setBlockData(blockData(plugin, type), false);
                 }
-                boolean underChapel = Math.abs(x) <= 6 && z <= 24;
+                boolean underChapel = Math.abs(x) <= 9 && z <= 28;
                 Material foundation = underChapel ? Material.COBBLED_DEEPSLATE : Material.DIRT;
                 for (int y = -1; y >= -30; y--) {
                     Block below = ground.getRelative(x, y, z);
@@ -157,6 +162,9 @@ public final class Chapel {
         data.set("plots", design.plots().stream().map(p -> offset(origin, p)).toList());
         data.set("cross-facing", "SOUTH");
         data.set("row-step", new Vector(0, 0, ChapelDesign.ROW_STEP));
+        data.set("version", ChapelDesign.VERSION);
+        data.set("area", new BoundingBox(origin.getX() + ChapelDesign.MIN.x(), world.getMinHeight(), origin.getZ() + ChapelDesign.MIN.z(),
+                origin.getX() + ChapelDesign.MAX.x() + 1, world.getMaxHeight(), origin.getZ() + ChapelDesign.MAX.z() + 1));
         plugin.getLogger().info("Kapelle gebaut.");
     }
 

@@ -16,6 +16,7 @@ import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,15 +71,20 @@ class ChapelTest {
         assertTrue(Math.hypot(origin.getX() - spawn.getX(), origin.getZ() - spawn.getZ()) <= 1000, origin.toString());
         assertTrue(origin.getX() >= 600, "in the forest: " + origin);
         assertEquals(64, origin.getBlockY(), "on the surface");
-        assertEquals(Material.CHISELED_DEEPSLATE, at(0, 2, 3).getType(), "altar");
-        assertEquals(Material.BELL, at(0, 18, 22).getType(), "belfry");
-        assertEquals(Material.SOUL_LANTERN, at(0, 28, 22).getType(), "spire");
+        assertEquals(Material.CHISELED_STONE_BRICKS, at(0, 1, 3).getType(), "altar");
+        assertEquals(Material.BELL, at(0, 23, 22).getType(), "belfry of the west tower");
+        assertEquals(Material.SOUL_LANTERN, at(0, 45, 22).getType(), "tip of the spire, about 45 blocks up");
+        assertEquals(Material.POLISHED_DEEPSLATE, at(5, 4, 7).getType(), "pier between the windows");
+        assertTrue(at(5, 5, 9).getType().name().endsWith("STAINED_GLASS"), "pointed window");
+        assertEquals(Material.SOUL_LANTERN, at(8, 13, 7).getType(), "pinnacle on a flying buttress");
     }
 
     @Test
     void altarWallHasFreeSlotsForSeveralItemFrames() {
         var chapel = plugin.chapel();
-        assertTrue(chapel.frameSlots().size() >= 10);
+        assertEquals(14, chapel.frameSlots().size());
+        assertEquals(2, chapel.frameSlots().stream().map(Location::getBlockY).distinct().count(), "two rows of 7");
+        assertEquals(BlockFace.SOUTH, chapel.frameFacing());
         for (Location slot : chapel.frameSlots()) {
             assertEquals(Material.AIR, slot.getBlock().getType());
             assertTrue(slot.getBlock().getRelative(chapel.frameFacing().getOppositeFace()).getType().isSolid(), "wall behind " + slot);
@@ -92,7 +98,7 @@ class ChapelTest {
         assertTrue(plots.size() >= 12);
         assertTrue(plots.stream().map(Location::getBlockZ).distinct().count() >= 3, "several rows");
         for (Location plot : plots) {
-            assertTrue(plot.getBlockZ() > chapel.origin().getBlockZ() + 24, "south of the chapel: " + plot);
+            assertTrue(plot.getBlockZ() > chapel.origin().getBlockZ() + 28, "south of tower and portal: " + plot);
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = 0; dy <= 3; dy++)
                     assertEquals(Material.AIR, plot.getBlock().getRelative(dx, dy, 0).getType(), "room for a cross at " + plot);
@@ -103,22 +109,44 @@ class ChapelTest {
     }
 
     @Test
-    void chapelIsBuiltOnlyOncePerWorldEvenAcrossRestarts() {
-        Location origin = plugin.chapel().origin();
-        at(0, 2, 3).setType(Material.AIR);
+    void chapelDataStoresBuildVersionAndProtectedAreaWhichProtectsAfterARestart() {
+        var data = plugin.data().getConfigurationSection("chapel");
+        assertEquals(ChapelDesign.VERSION, data.getInt("version"));
+        var area = (BoundingBox) data.get("area");
+        assertTrue(area.contains(at(0, 45, 22).getLocation().toVector()), "the tower is in it");
+        Block beyond = at(ChapelDesign.MAX.x() + 5, 1, 0);
+        data.set("area", area.clone().expand(0, 0, 0, 10, 0, 0)); // as if the built chapel were wider
+        plugin.saveData();
 
+        restart();
+
+        PlayerMock player = server.addPlayer();
+        beyond.setType(Material.STONE);
+        player.simulateBlockBreak(beyond);
+        assertEquals(Material.STONE, beyond.getType(), "protected from the stored area, not the design's size");
+    }
+
+    private void restart() {
         server.getPluginManager().disablePlugin(plugin);
         server.getPluginManager().enablePlugin(plugin);
+    }
+
+    @Test
+    void chapelIsBuiltOnlyOncePerWorldEvenAcrossRestarts() {
+        Location origin = plugin.chapel().origin();
+        at(0, 1, 3).setType(Material.AIR);
+
+        restart();
 
         assertEquals(origin, plugin.chapel().origin());
-        assertEquals(Material.AIR, at(0, 2, 3).getType(), "not rebuilt");
+        assertEquals(Material.AIR, at(0, 1, 3).getType(), "not rebuilt");
         assertEquals(12, plugin.chapel().plots().size());
     }
 
     @Test
     void playersCannotBreakOrPlaceBlocksInChapelOrCemetery() {
         PlayerMock player = server.addPlayer();
-        Block wall = at(5, 3, 10), plotGround = plugin.chapel().plots().getFirst().getBlock().getRelative(BlockFace.DOWN);
+        Block wall = at(5, 4, 7), plotGround = plugin.chapel().plots().getFirst().getBlock().getRelative(BlockFace.DOWN);
         Material wallType = wall.getType(), groundType = plotGround.getType();
 
         player.simulateBlockBreak(wall);
@@ -142,7 +170,7 @@ class ChapelTest {
 
     @Test
     void explosionsLeaveChapelBlocksAlone() {
-        Block wall = at(5, 3, 10), outside = at(ChapelDesign.MAX.x() + 3, 0, 0);
+        Block wall = at(5, 4, 7), outside = at(ChapelDesign.MAX.x() + 3, 0, 0);
         var blocks = new ArrayList<>(List.of(wall, outside));
 
         call(new EntityExplodeEvent(world.spawnEntity(wall.getLocation(), EntityType.CREEPER), wall.getLocation(), blocks, 1, ExplosionResult.DESTROY));
@@ -152,7 +180,7 @@ class ChapelTest {
 
     @Test
     void endermenPistonsFireAndLiquidsCannotChangeTheChapel() {
-        Block pew = at(2, 1, 7), wall = at(5, 3, 10), outside = at(ChapelDesign.MAX.x() + 3, 1, 0);
+        Block pew = at(2, 1, 6), wall = at(5, 4, 7), outside = at(ChapelDesign.MAX.x() + 3, 1, 0);
         var enderman = world.spawnEntity(pew.getLocation(), EntityType.ENDERMAN);
 
         assertCancelled(new EntityChangeBlockEvent(enderman, pew, Material.AIR.createBlockData()));
